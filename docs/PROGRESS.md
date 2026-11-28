@@ -222,8 +222,8 @@ This repository's part is on branch `feat/api-mvp-docker`.
 - [x] **Admin CLI** `cmd/admin`: `promote`, `demo-data` (T-47), `init-secrets` (T-46). Migrations runner `cmd/migrate`.
 - [x] **One-command Compose start** (T-46): `docker-compose.yml`, `deploy/docker/api.Dockerfile`, `.dockerignore`,
   `deploy/env.example` (optional, no secrets), `deploy/scripts/smoke-test.sh`. Local container-equivalent smoke
-  test of the binaries with the Compose environment variables: PASS. **Docker image and Compose stack: not
-  verified yet** – the CI `docker` job runs them on the pull request (run URL below once available).
+  test of the binaries with the Compose environment variables: PASS. Docker image and Compose stack verified by
+  the CI `docker` job on PR #3 (https://github.com/madarlevi/kolikaja/actions/runs/46150503881).
 - [x] **README.md** (quick start, first administrator, demo data, Android testing, configuration, operations,
   development, licence, trademarks) and **THIRD_PARTY_LICENSES.md**.
 - [x] CI: database job runs `tests/integration`, `tests/authz`, `tests/flows` (`-p 1`); Docker job builds the
@@ -231,6 +231,12 @@ This repository's part is on branch `feat/api-mvp-docker`.
   a log check and a restart check; ZAP targets `/api/v1/meta`; release images get explicit OCI labels.
 - [x] `security-reviewer` and `legal-auditor` subagents run on the changes (tables below); findings fixed or recorded.
 - [x] Authorization matrix regenerated: 17 tests implemented, 87 planned.
+- [x] **Android MVP** (madarlevi/kolikaja-android PR #2, squash-merged as f4277b9; its `docs/PROGRESS.md` and
+  decisions A-06…A-14): server address, login/registration, dormitories, today/week menus with one-tap rating, meal
+  details, settings, About and licences; `security-reviewer` (1 high, 2 medium fixed) and `legal-auditor` (3 medium
+  fixed) run. CI builds and uploads the debug APK (`kolikaja-debug-apk` artifact):
+  https://github.com/madarlevi/kolikaja-android/actions/runs/46174171402. Not tested on a device by the agent.
+- [ ] iOS app: later (D-13).
 
 ### Security review (2026-11-28, session 3 backend MVP)
 No critical or high findings. Fixes are in the same pull request; not re-reviewed by the subagent, the CI run is
@@ -280,9 +286,9 @@ go.mod header. Deferred: CI licence policy for dependency review (T-53).
 - [~] Authorization tests for cross-dormitory access: 17 of 70 dormitory-scoped operations (session 3)
 
 ## Phase 3 – Infrastructure
-- [!] API Dockerfile (non-root, multi-stage) – session 3, verified by CI on the pull request
+- [x] API Dockerfile (non-root, multi-stage) – session 3, CI run https://github.com/madarlevi/kolikaja/actions/runs/46150503881
 - [ ] Web Dockerfile
-- [!] docker-compose.yml with PostgreSQL, migrations job, generated secrets, health checks, restart policies, volumes – session 3 (MinIO with photos), verified by CI on the pull request
+- [x] docker-compose.yml with PostgreSQL, migrations job, generated secrets, health checks, restart policies, volumes – session 3 (MinIO comes with photos), CI run https://github.com/madarlevi/kolikaja/actions/runs/46150503881
 - [x] Optional settings template without secrets: `deploy/env.example` (T-46; a root `.env.example` is blocked by the agent's settings)
 - [ ] Backup and restore scripts
 
@@ -363,3 +369,7 @@ Moved to madarlevi/kolikaja-ios (D-06); tracked in its `docs/PROGRESS.md`.
 | 2026-11-28 | `docker compose config` | NOT RUN locally: the Compose plugin is not installed (D-01); YAML parsed and checked with PyYAML; CI runs it. |
 | 2026-11-28 | `security-reviewer` on the session 3 backend | 0 critical, 0 high, 5 medium, 10 low, 7 info; all medium/low fixed, info recorded (T-53). |
 | 2026-11-28 | `legal-auditor` on the session 3 changes | 1 high, 3 medium, 6 low; fixed except the CI licence policy (T-53). |
+| 2026-11-28 | CI on PR #3, first push (58215e9): https://github.com/madarlevi/kolikaja/actions/runs/46150052887 | Docker image + Compose smoke test, database tests, Go, Semgrep, CodeQL, gitleaks, dependency review, contract: PASS. FAIL: actionlint (shellcheck SC2016 in the new log check; local actionlint had no shellcheck), code-scanning gate (CodeQL `go/clear-text-logging` on logging the config struct, `go/incorrect-integer-conversion` on `DB_MAX_CONNS`), ZAP (2 warnings that do not apply to a JSON API). All fixed in the next commit. |
+| 2026-11-28 | CI on PR #3, fixed commit: https://github.com/madarlevi/kolikaja/actions/runs/46150503881 | PASS: 13 jobs green (actionlint, OpenAPI + matrix, Go, database tests incl. 17 `TestAuthz_*` and flow tests on PostgreSQL 17, gitleaks, Semgrep, CodeQL Go, code-scanning gate, dependency review, **Docker image build + `docker compose up` without `.env` + smoke test + hardening checks + payload harness + log check + restart check**, **ZAP baseline**), 2 skipped (web, CodeQL JS). |
+| 2026-11-28 | PR #3 squash-merged as c407249 | Session 3 backend, Compose start and README on `main`. |
+| 2026-11-28 | kolikaja-android PR #2 (Android MVP), final CI run https://github.com/madarlevi/kolikaja-android/actions/runs/46174171402 | PASS: ktlint, detekt, unit tests (incl. MockWebServer refresh test), debug APK, unsigned R8 release build; debug APK artifact uploaded. Squash-merged as f4277b9. |

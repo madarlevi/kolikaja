@@ -621,8 +621,8 @@ Phase 1 verification (details in `docs/PROGRESS.md`):
 
 Session 3 verification (2026-11-28, details in `docs/PROGRESS.md`): the MVP operations of T-45 run against
 PostgreSQL 17 (embedded binaries) in 17 `TestAuthz_*` and 19 flow tests; the binaries were smoke-tested with the
-Compose environment variables locally. The Docker image and the Compose stack are checked by the CI `docker`
-job (D-08); the run URL is recorded in `docs/PROGRESS.md` once it exists, until then they are not verified.
+Compose environment variables locally. The Docker image and the Compose stack were verified by the CI `docker`
+job (D-08) on PR #3: https://github.com/madarlevi/kolikaja/actions/runs/46150503881.
 
 Open questions (also listed in `docs/PROGRESS.md`):
 1. **MinIO distribution**: the availability and license terms of maintained MinIO server images must be checked

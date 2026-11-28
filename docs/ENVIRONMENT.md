@@ -11,13 +11,13 @@ Record the run URL in `docs/PROGRESS.md`; a step without a local run or a CI run
 |------------|--------------|-------|
 | Go toolchain | **available** | `go.mod` pins `toolchain go1.27.4`; Go downloads it automatically (installed: go1.26.5). |
 | Node.js + npm | **available** | Node `v24.13.1`, npm `11.21.0`. npm registry reachable. |
-| PostgreSQL (integration tests) | no server installed; embedded binaries work | `fergusstrange/embedded-postgres` (scratch helper, outside the repository) ran PostgreSQL 17.5; the in-repo tests take any empty database via `KOLIKAJA_TEST_DATABASE_URL`. CI uses a PostgreSQL 17 service container. |
-| Docker daemon | **not available** | Docker CLI 29.5.3 is installed but not on `PATH`; the daemon is not running (D-01). CI builds images and runs Compose. |
-| Android SDK / Gradle | not available locally | Out of this repository since the split (D-06); kolikaja-android builds in GitHub Actions. |
+| PostgreSQL (integration tests) | no server installed; embedded binaries work | `fergusstrange/embedded-postgres` v1.34.0 runs PostgreSQL 17 from a helper module in the git-ignored `apps/api/tmp/` (session 3: `go run . -- go -C ../.. test -p 1 ./tests/...` with the database name `kolikaja_test`); the in-repo tests take any empty database via `KOLIKAJA_TEST_DATABASE_URL`. CI uses a PostgreSQL 17 service container. |
+| Docker daemon | **not available** | Docker CLI 29.5.3 is installed but not on `PATH`, the Compose plugin is missing (`docker compose` is an unknown command) and the daemon is not running (D-01). CI builds images and runs Compose; locally the binaries are smoke-tested with the Compose environment variables instead. |
+| Android SDK / Gradle | not available locally | Out of this repository since the split (D-06); kolikaja-android builds in GitHub Actions. Running a downloaded Gradle distribution locally (to generate the wrapper) was blocked by the permission policy in session 3 (kolikaja-android A-09). |
 | macOS + Xcode | not available locally | Out of this repository since the split (D-06); kolikaja-ios builds on `macos-latest` runners. |
 | Java | available | Eclipse Temurin JDK 21; runs the OpenAPI Generator for the mobile clients. |
 | Python | available | Python 3.13.5 with PyYAML; Semgrep 1.187.0 works in a scratch virtual environment. |
-| golangci-lint, gosec, govulncheck, actionlint | via `go run` | Versions pinned in `.github/workflows/ci.yml`; all ran locally in session 2. |
+| golangci-lint, gosec, govulncheck, actionlint | via `go run` / `go install` | Versions pinned in `.github/workflows/ci.yml`; all ran locally in sessions 2 and 3 (session 3 installed them into the git-ignored `apps/api/tmp/bin`; run gosec with `-exclude-dir=tmp`; run govulncheck with `go run` so it uses the go1.27.4 toolchain). Local actionlint runs without shellcheck, so shellcheck findings only appear in CI. |
 | Redocly CLI | via `npx` | `npx @redocly/cli@2.84.0 lint docs/api/openapi.yaml`. |
 | `jq` | **not installed** | Both project hooks exit early without `jq`, so the secret-file guard and auto-formatting are **inactive**. |
 | `shellcheck` | not installed | actionlint uses it in CI (ubuntu runners have it). |
