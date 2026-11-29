@@ -287,7 +287,7 @@ invitation codes; custom ratings maybe later (T-61). Branch `feat/web-admin-inte
   dormitory), today, week, meal detail with one-tap rating + undo and recommendation, profile (dormitories,
   leave, language, theme, About with licences), admin area (weekly menu editor, categories, members, invitations,
   API keys, settings incl. deletion); Hungarian default and English; loading/empty/error/offline states.
-- [~] **Single port** (T-54, image and Compose not verified until the CI run is recorded): the API process serves the web build (`WEB_DIR`); the image builds it in a Node
+- [x] **Single port** (T-54, image and Compose verified by CI run https://github.com/madarlevi/kolikaja/actions/runs/46253064402): the API process serves the web build (`WEB_DIR`); the image builds it in a Node
   stage; Compose still publishes one port; smoke test extended (web root, SPA fallback, asset caching,
   licences file, JSON 404 under `/api`, cookie login + CSRF refusal, API-key import twice, key on `/me`).
 - [x] Web licences file generated at build time (T-60); THIRD_PARTY_LICENSES.md section for the web bundle.
@@ -352,7 +352,7 @@ ignore rules for local database files; image items marked "not verified" until C
 
 ## Phase 3 – Infrastructure
 - [x] API Dockerfile (non-root, multi-stage) – session 3, CI run https://github.com/madarlevi/kolikaja/actions/runs/46150503881
-- [~] Web build inside the single image (T-54, session 4; replaces a separate web Dockerfile) – not verified until the CI run is recorded
+- [x] Web build inside the single image (T-54, session 4; replaces a separate web Dockerfile) – CI run https://github.com/madarlevi/kolikaja/actions/runs/46253064402
 - [x] docker-compose.yml with PostgreSQL, migrations job, generated secrets, health checks, restart policies, volumes – session 3 (MinIO comes with photos), CI run https://github.com/madarlevi/kolikaja/actions/runs/46150503881
 - [x] Optional settings template without secrets: `deploy/env.example` (T-46; a root `.env.example` is blocked by the agent's settings)
 - [ ] Backup and restore scripts
@@ -449,3 +449,4 @@ Moved to madarlevi/kolikaja-ios (D-06); tracked in its `docs/PROGRESS.md`.
 | 2026-11-29 | Session 4 database tests on PostgreSQL 17 (embedded, local), after the review fixes | PASS: `go test -p 1 -count=1 ./tests/...` – integration, security, 44 `TestAuthz_*` (27 new; API-key rows also in the session 3 menu and meal tests; suspended administrator, revocation on leave/delete, invitation edge cases), flow tests incl. web cookie session/CSRF (other session, Origin = Host, other port)/rotation/logout (no CSRF, cross-site), API-key import idempotency, admin menu editing, per-key rate limit. |
 | 2026-11-29 | Session 4 web checks (Node 24.13.1, apps/web), after the review and legal fixes | PASS: `npm audit --audit-level=high` 0 vulnerabilities, `npm run lint` 0 warnings, `npm run typecheck`, `npm run test` 26/26, `npm run build` (licences file: 92 packages, `LICENSE.txt` copied), client regenerated from the contract (the CI step compares it). |
 | 2026-11-29 | Session 4 local end-to-end check (re-run after the review fixes): real `api`, `migrate`, `admin` binaries + PostgreSQL 17 + built web app on one port | PASS 26/26: web index with CSP, SPA fallback, immutable assets, licences file, JSON 404 under `/api`, API CSP unchanged, register, demo data, web login (no token in body), cookie names/paths, cookie session, CSRF and foreign-Origin refusals, API key created through the web session, import created then updated idempotently, imported menu visible, key refused on `/me`, refresh rotation, logout. Docker image and Compose: verified by CI only (D-01). |
+| 2026-11-29 | Session 4 CI on PR #5, commit 59fea17: https://github.com/madarlevi/kolikaja/actions/runs/46253064402 | PASS, all 15 checks: Go, database tests (PostgreSQL 17), contract + authorization matrix, web (audit, lint, typecheck, test, build, generated client), Docker image + Compose smoke test (web root, CSP, SPA fallback, licences, `LICENSE.txt`, cookie login + CSRF, API-key import twice, restart with kept volumes), OWASP ZAP baseline on the web root, Semgrep, gitleaks, CodeQL Go + JavaScript, dependency review, security gate, actionlint. Earlier runs on the PR failed and were fixed: smoke-test SIGPIPE and rerun, Semgrep SQL constant and cookie rules, gitleaks false positives (`.gitleaksignore`), CodeQL sanitizer regex in `licenses.mjs`, ZAP warnings from the bundle (T-62). |
