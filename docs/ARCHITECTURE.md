@@ -600,6 +600,11 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
 > applications. There is no separate `web` service. A TLS reverse proxy in front of that one port is the
 > operator's choice. MinIO and `minio-init` are added with the photo pipeline; the `.env` + `gen-secrets.sh`
 > flow below is replaced by `secrets-init`, and the separate Caddy `web` service below by T-54.
+> **Images (T-64):** GitHub Actions publishes one multi-platform image (`linux/amd64`, `linux/arm64`),
+> `ghcr.io/madarlevi/kolikaja`: `:edge` and `:sha-<commit>` for every push to `main`, `:X.Y.Z`, `:X.Y` and `:latest`
+> for a release tag (after the release checks), with SBOM and provenance attestations. `docker-compose.yml` only
+> pulls (`KOLIKAJA_VERSION`, default `latest`), so an installation needs nothing but that file;
+> `docker-compose.build.yml` builds from the repository (CI and modified versions).
 
 Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
 question in §18), `minio-init` (one-shot: bucket, lifecycle rule, least-privilege user and policy), `migrate`

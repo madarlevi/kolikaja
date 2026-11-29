@@ -43,11 +43,22 @@ at the same address. The mobile apps live in separate repositories:
 You need Docker with the Compose plugin (Docker Desktop on Windows and macOS, or Docker
 Engine with `docker compose` on Linux).
 
+You only need [`docker-compose.yml`](docker-compose.yml). GitHub Actions builds the image
+(`ghcr.io/madarlevi/kolikaja`, for `linux/amd64` and `linux/arm64`), and Compose pulls it:
+
 ```sh
-git clone https://github.com/madarlevi/kolikaja.git
-cd kolikaja
-docker compose up -d --build
+mkdir kolikaja && cd kolikaja
+curl -fsSLO https://raw.githubusercontent.com/madarlevi/kolikaja/main/docker-compose.yml
+docker compose up -d
 ```
+
+`KOLIKAJA_VERSION` chooses the image: `latest` (default, the newest release), a release such
+as `0.2.0`, or `edge` (the newest state of `main`), e.g. `KOLIKAJA_VERSION=edge docker compose up -d`.
+To build the image yourself from a clone of this repository (development or a modified version):
+`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+If you modify the code and let users reach it over a network, AGPL section 13 requires you to
+offer them your modified source: set `SOURCE_CODE_URL` in `.env` (or the environment) to a URL
+where that source is available. Unmodified builds can keep the default.
 
 You don't need a `.env` file and there are no default passwords. On the first start the
 `secrets-init` job generates a random database password and a random JWT signing key into the
@@ -141,7 +152,7 @@ network. Release builds will require `https://`.
 ## Configuration
 
 Every setting is optional. To change one, copy [`deploy/env.example`](deploy/env.example) to
-`.env` in the repository root, edit it and run `docker compose up -d` again. The most useful
+`.env` next to `docker-compose.yml`, edit it and run `docker compose up -d` again. The most useful
 settings:
 
 | Variable | Default | Meaning |
@@ -174,7 +185,9 @@ This preview is meant for testing. Before you let real users in:
 
   Keep the `db-secrets` volume as well (`docker volume ls`): it holds the database password
   that matches the restored data.
-- **Updates:** `git pull` and `docker compose up -d --build`. Migrations run automatically.
+- **Updates:** `docker compose pull && docker compose up -d` (with a clone and your own build:
+  `git pull` and the `docker-compose.build.yml` command above). Migrations run automatically.
+  Pin a release with `KOLIKAJA_VERSION=0.2.0` in `.env` to update only when you choose.
 - Logs: `docker compose logs -f api`. The API is designed not to log passwords, tokens or other
   secrets.
 - Stop: `docker compose down`. `docker compose down -v` **deletes all data and the generated

@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 madarlevi
+#
+# Build the KoliKaja image from this repository instead of pulling the published one
+# (development, CI, or a modified version). If you modify the code, AGPL §13 needs
+# SOURCE_CODE_URL in .env (or the environment) to point at a URL where your modified source is
+# available; unmodified builds can keep the default.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+#
+# The local image is called kolikaja:local, so it never shadows the image pulled from GHCR.
+x-build: &build
+  image: kolikaja:local
+  build:
+    context: .
+    dockerfile: deploy/docker/api.Dockerfile
+    args:
+      VERSION: ${KOLIKAJA_BUILD_VERSION:-dev}
+
+services:
+  secrets-init: *build
+  migrate: *build
+  api: *build

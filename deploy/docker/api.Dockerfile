@@ -10,8 +10,11 @@
 # The image carries LICENSE, THIRD_PARTY_LICENSES.md and the licence files of every Go
 # module linked into the binaries under /usr/share/doc/kolikaja; the web app serves the
 # licences of its bundled npm packages at /third-party-licenses.txt.
+# Multi-platform (linux/amd64, linux/arm64): the web and Go stages run on the build platform and
+# cross-compile (the web output is platform-independent, Go uses GOOS/GOARCH); the final stage
+# only copies files, so no emulation is needed (docs/DECISIONS.md T-64).
 
-FROM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 # Same layout as the repository: the build copies ../../LICENSE to dist/LICENSE.txt.
 WORKDIR /src/apps/web
 COPY apps/web/package.json apps/web/package-lock.json ./
@@ -20,11 +23,14 @@ COPY LICENSE /src/LICENSE
 COPY apps/web/ ./
 RUN npm run build
 
-FROM golang:1.27.4-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine AS build
 WORKDIR /src
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-trimpath
 COPY apps/api/go.mod apps/api/go.sum ./
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
+# Set by BuildKit for the platform being built; the licence list below uses the same values.
+ARG TARGETOS=linux TARGETARCH=amd64
+ENV GOOS=$TARGETOS GOARCH=$TARGETARCH
 COPY apps/api/ ./
 ARG VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
