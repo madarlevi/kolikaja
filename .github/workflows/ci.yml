@@ -377,6 +377,7 @@ jobs:
       - name: Smoke test
         env:
           SMOKE_TOKEN_FILE: ${{ runner.temp }}/smoke-token
+          SMOKE_LOGIN_FILE: ${{ runner.temp }}/smoke-login.json
         run: deploy/scripts/smoke-test.sh http://localhost:8080
       - name: Container checks
         run: |
@@ -413,7 +414,8 @@ jobs:
           if grep -qiE -e 'bearer [a-z0-9_-]{8}' -e 'argon2id' -e 'eyJhbGciOi' api.log; then echo "credential in the API log"; exit 1; fi
       - name: Restart keeps the generated key and the data
         run: |
-          token="$(cat "$RUNNER_TEMP/smoke-token")"
+          # Fresh session: the payload harness has logged the smoke token out.
+          token="$(curl -fsS -H 'Content-Type: application/json' --data @"$RUNNER_TEMP/smoke-login.json"             http://localhost:8080/api/v1/auth/native/login | jq -r '.access_token')"
           echo "::add-mask::$token"
           docker compose down
           docker compose up -d

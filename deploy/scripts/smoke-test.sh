@@ -11,7 +11,7 @@
 #
 # Creates a throw-away user and the demo dormitory, so run it only on test instances.
 # When SMOKE_TOKEN_FILE is set, the access token of the test user is written there (CI
-# passes it to the payload harness). Requires curl, jq and the docker compose CLI.
+# passes it to the payload harness); SMOKE_LOGIN_FILE receives the test account's login request. Requires curl, jq and the docker compose CLI.
 set -euo pipefail
 
 base="${1:-http://localhost:8080}"
@@ -121,5 +121,10 @@ code="$(curl -sS -o /dev/null -w '%{http_code}' -H "X-API-Key: $key" "$api/me")"
 if [ -n "${SMOKE_TOKEN_FILE:-}" ]; then
   umask 077
   printf '%s' "$token" >"$SMOKE_TOKEN_FILE"
+fi
+# The throw-away test account, for CI checks after the payload harness (which also calls logout).
+if [ -n "${SMOKE_LOGIN_FILE:-}" ]; then
+  umask 077
+  json '{email: $e, password: $p, device_label: "smoke restart check"}' >"$SMOKE_LOGIN_FILE"
 fi
 echo "smoke test passed"
