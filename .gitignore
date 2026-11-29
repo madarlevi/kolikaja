@@ -30,6 +30,8 @@ desktop.ini
 # --- Go (apps/api) ---
 apps/api/bin/
 apps/api/tmp/
+apps/api/data/
+apps/api/*.log
 *.test
 *.out
 coverage.*

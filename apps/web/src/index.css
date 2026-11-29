@@ -1,0 +1,94 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Copyright (C) 2026 madarlevi */
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Colour tokens from docs/DESIGN.md §5.1 (contrast computed there). Light values first,
+   the dark theme (default) overrides them through the class on <html>. */
+:root {
+  --kk-bg: #fafaf7;
+  --kk-surface: #ffffff;
+  --kk-raised: #f1f2f4;
+  --kk-fg: #12161c;
+  --kk-muted: #525b69;
+  --kk-accent: #b93d0b;
+  --kk-on-accent: #ffffff;
+  --kk-focus: #1d5fd1;
+  --kk-border-strong: #7a8494;
+  --kk-border: #dde0e5;
+  --kk-danger: #b3261e;
+  --kk-rating-1: #b3261e;
+  --kk-rating-2: #b4470f;
+  --kk-rating-3: #7a6000;
+  --kk-rating-4: #356e1b;
+  --kk-rating-5: #1b6e45;
+  color-scheme: light;
+}
+.dark {
+  --kk-bg: #0e1116;
+  --kk-surface: #171b22;
+  --kk-raised: #1f2530;
+  --kk-fg: #f2f4f7;
+  --kk-muted: #a3acba;
+  --kk-accent: #ff8a3d;
+  --kk-on-accent: #0e1116;
+  --kk-focus: #7ab8ff;
+  --kk-border-strong: #6b7587;
+  --kk-border: #2a313d;
+  --kk-danger: #f47c7c;
+  --kk-rating-1: #f47c7c;
+  --kk-rating-2: #f59e5b;
+  --kk-rating-3: #e8c547;
+  --kk-rating-4: #9bd36a;
+  --kk-rating-5: #4cc38a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-bg: var(--kk-bg);
+  --color-surface: var(--kk-surface);
+  --color-raised: var(--kk-raised);
+  --color-fg: var(--kk-fg);
+  --color-muted: var(--kk-muted);
+  --color-accent: var(--kk-accent);
+  --color-on-accent: var(--kk-on-accent);
+  --color-focus: var(--kk-focus);
+  --color-line-strong: var(--kk-border-strong);
+  --color-line: var(--kk-border);
+  --color-danger: var(--kk-danger);
+  --color-rating-1: var(--kk-rating-1);
+  --color-rating-2: var(--kk-rating-2);
+  --color-rating-3: var(--kk-rating-3);
+  --color-rating-4: var(--kk-rating-4);
+  --color-rating-5: var(--kk-rating-5);
+  --radius-card: 16px;
+  --radius-control: 12px;
+}
+
+@layer base {
+  html {
+    background: var(--kk-bg);
+    color: var(--kk-fg);
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply min-h-dvh bg-bg font-sans text-base leading-normal text-fg antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--kk-focus);
+    outline-offset: 2px;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

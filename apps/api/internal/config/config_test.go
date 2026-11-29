@@ -85,6 +85,38 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 	}
 }
 
+func TestCookieSecure(t *testing.T) {
+	for _, tc := range []struct {
+		env, url, override string
+		want, fail         bool
+	}{
+		{"development", "http://localhost:8080", "", false, false},
+		{"development", "https://kolikaja.example", "", true, false},
+		{"development", "https://kolikaja.example", "false", false, false},
+		{"production", "http://192.168.1.10:8080", "", false, false},
+		{"production", "https://kolikaja.example", "", true, false},
+		{"production", "https://kolikaja.example", "false", false, true},
+		{"development", "HTTPS://kolikaja.example", "", true, false},
+		{"production", "HTTPS://kolikaja.example", "false", false, true},
+	} {
+		e := base()
+		e["KOLIKAJA_ENV"], e["PUBLIC_BASE_URL"] = tc.env, tc.url
+		if tc.override != "" {
+			e["AUTH_COOKIE_SECURE"] = tc.override
+		}
+		c, err := Load(env(e), files(nil))
+		if tc.fail {
+			if err == nil || !strings.Contains(err.Error(), "AUTH_COOKIE_SECURE") {
+				t.Errorf("%+v: want AUTH_COOKIE_SECURE error, got %v", tc, err)
+			}
+			continue
+		}
+		if err != nil || c.CookieSecure != tc.want {
+			t.Errorf("%+v: secure=%v err=%v", tc, c.CookieSecure, err)
+		}
+	}
+}
+
 func TestLogValueHasNoSecrets(t *testing.T) {
 	c, err := Load(env(base()), files(nil))
 	if err != nil {

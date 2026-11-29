@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/madarlevi/kolikaja/apps/api/internal/apikeys"
 	"github.com/madarlevi/kolikaja/apps/api/internal/auth"
 	"github.com/madarlevi/kolikaja/apps/api/internal/config"
 	"github.com/madarlevi/kolikaja/apps/api/internal/dormitories"
@@ -47,7 +48,8 @@ func writeRule() middleware.Rule {
 	return middleware.Rule{Bucket: "write", Limit: 60, Window: time.Minute, KeyFunc: middleware.ByUserOrIP}
 }
 
-// NewRouter builds the HTTP handler.
+// NewRouter builds the HTTP handler: the API under /api/v1, health probes, and (when
+// WEB_DIR is set) the web app on the same port (docs/DECISIONS.md T-54).
 func NewRouter(d Deps) (http.Handler, error) {
 	cfg := d.Config
 	tokens := auth.NewTokenIssuer(cfg.JWTSecret, cfg.JWTSecretPrevious, cfg.PublicBaseURL, cfg.AccessTokenTTL)
@@ -57,9 +59,19 @@ func NewRouter(d Deps) (http.Handler, error) {
 		return nil, err
 	}
 	authSvc := auth.NewService(d.Pool, hasher, tokens, cfg.RefreshTokenTTL, cfg.SessionMaxAge, d.Now)
-	authH := auth.NewHandler(authSvc, limiter, d.Logger)
+	webCfg := auth.WebConfig{
+		Cookies:       auth.NewCookieNames(cfg.CookieSecure),
+		PublicBaseURL: cfg.PublicBaseURL,
+		CSRFKey:       auth.DeriveCSRFKey(cfg.JWTSecret),
+	}
+	if len(cfg.JWTSecretPrevious) > 0 {
+		webCfg.PreviousCSRFKey = auth.DeriveCSRFKey(cfg.JWTSecretPrevious)
+	}
+	authH := auth.NewHandler(authSvc, limiter, d.Logger, webCfg)
 	dormH := dormitories.NewHandler(dormitories.NewService(d.Pool, cfg.DormitoryCreation, d.Now), d.Logger)
 	menuH := menus.NewHandler(menus.NewService(d.Pool, d.Now), d.Logger)
+	keySvc := apikeys.NewService(d.Pool, d.Now, d.Logger)
+	keyH := apikeys.NewHandler(keySvc, d.Logger)
 	latest, err := migrations.Latest()
 	if err != nil {
 		return nil, err
@@ -71,8 +83,14 @@ func NewRouter(d Deps) (http.Handler, error) {
 	r.Use(middleware.Recover(d.Logger))
 	r.Use(middleware.Logger(d.Logger))
 	r.Use(middleware.Timeout(requestTimeout))
-	r.Use(middleware.SecurityHeaders(strings.HasPrefix(cfg.PublicBaseURL, "https://")))
+	r.Use(middleware.SecurityHeaders(cfg.PublicHTTPS))
+
+	web := newWebApp(cfg.WebDir)
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		if web != nil && !strings.HasPrefix(r.URL.Path, "/api/") && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+			web.ServeHTTP(w, r)
+			return
+		}
 		apierror.Write(w, r, d.Logger, apierror.ErrNotFound)
 	})
 	// Contract operations that are not implemented yet answer 404 as well (docs/DECISIONS.md T-45).
@@ -85,46 +103,94 @@ func NewRouter(d Deps) (http.Handler, error) {
 	})
 	r.Get("/readyz", readiness(d.Pool, latest, d.Now))
 
-	authenticate := middleware.Authenticate(authSvc, d.Logger)
 	rl := func(rules ...middleware.Rule) func(http.Handler) http.Handler {
 		return middleware.RateLimit(limiter, d.Logger, rules...)
+	}
+	byIP := func(bucket string, limit int, window time.Duration) func(http.Handler) http.Handler {
+		return rl(middleware.Rule{Bucket: bucket, Limit: limit, Window: window, KeyFunc: middleware.ByIP})
 	}
 
 	r.Route("/api/v1", func(r chi.Router) {
 		r.With(rl(readRule())).Get("/meta", meta(cfg, d.ServerVersion))
 
-		r.With(rl(middleware.Rule{Bucket: "register", Limit: 5, Window: time.Hour, KeyFunc: middleware.ByIP})).
-			Post("/auth/register", authH.Register)
-		r.With(rl(middleware.Rule{Bucket: "login", Limit: 20, Window: time.Minute, KeyFunc: middleware.ByIP})).
-			Post("/auth/native/login", authH.LoginNative)
-		r.With(rl(middleware.Rule{Bucket: "refresh", Limit: 30, Window: time.Minute, KeyFunc: middleware.ByIP})).
-			Post("/auth/native/refresh", authH.RefreshNative)
-		r.With(rl(middleware.Rule{Bucket: "logout", Limit: 60, Window: time.Minute, KeyFunc: middleware.ByIP})).
-			Post("/auth/logout", authH.Logout)
+		r.With(byIP("register", 5, time.Hour)).Post("/auth/register", authH.Register)
+		r.With(byIP("login", 20, time.Minute)).Post("/auth/native/login", authH.LoginNative)
+		r.With(byIP("login", 20, time.Minute)).Post("/auth/web/login", authH.LoginWeb)
+		r.With(byIP("refresh", 30, time.Minute)).Post("/auth/native/refresh", authH.RefreshNative)
+		r.With(byIP("refresh", 30, time.Minute)).Post("/auth/web/refresh", authH.RefreshWeb)
+		r.With(byIP("logout", 60, time.Minute)).Post("/auth/logout", authH.Logout)
 
 		r.Group(func(r chi.Router) {
-			r.Use(authenticate)
+			r.Use(authH.RequireAuth(keySvc))
+
+			// Users only: API keys get 403 here (docs/ARCHITECTURE.md §4.7).
+			r.Group(func(r chi.Router) {
+				r.Use(authH.UsersOnly)
+				r.Group(func(r chi.Router) {
+					r.Use(rl(readRule()))
+					r.Get("/me", authH.Me)
+					r.Get("/me/dormitories", dormH.Mine)
+					r.Get("/dormitories", dormH.Search)
+					r.Get("/dormitories/{dormitoryId}", dormH.Get)
+					r.Get("/dormitories/{dormitoryId}/members", dormH.ListMembers)
+					r.Get("/dormitories/{dormitoryId}/members/{userId}", dormH.GetMember)
+					r.Get("/dormitories/{dormitoryId}/invitations", dormH.ListInvitations)
+					r.Get("/dormitories/{dormitoryId}/api-keys", keyH.List)
+				})
+				r.Group(func(r chi.Router) {
+					r.Use(rl(writeRule()))
+					r.Post("/dormitories", dormH.Create)
+					r.Patch("/dormitories/{dormitoryId}", dormH.Update)
+					r.Post("/dormitories/{dormitoryId}/join", dormH.Join)
+					r.Post("/dormitories/{dormitoryId}/leave", dormH.Leave)
+					r.Patch("/dormitories/{dormitoryId}/members/{userId}", dormH.UpdateMember)
+					r.Delete("/dormitories/{dormitoryId}/members/{userId}", dormH.RemoveMember)
+					r.Post("/dormitories/{dormitoryId}/invitations", dormH.CreateInvitation)
+					r.Delete("/dormitories/{dormitoryId}/invitations/{invitationId}", dormH.RevokeInvitation)
+					// Revocation stays on the write limit: a leaked key must be revocable at once.
+					r.Delete("/dormitories/{dormitoryId}/api-keys/{apiKeyId}", keyH.Revoke)
+					r.Put("/dormitories/{dormitoryId}/meals/{mealId}/my-rating", menuH.PutRating)
+					r.Delete("/dormitories/{dormitoryId}/meals/{mealId}/my-rating", menuH.DeleteRating)
+					r.Put("/dormitories/{dormitoryId}/meals/{mealId}/my-recommendation", menuH.PutRecommendation)
+					r.Delete("/dormitories/{dormitoryId}/meals/{mealId}/my-recommendation", menuH.DeleteRecommendation)
+				})
+				// Sensitive operations: 10 per hour per user (docs/ARCHITECTURE.md §11).
+				r.Group(func(r chi.Router) {
+					r.Use(rl(writeRule(), middleware.Rule{Bucket: "sensitive", Limit: 10, Window: time.Hour, KeyFunc: middleware.ByUserOrIP}))
+					r.Delete("/dormitories/{dormitoryId}", dormH.Delete)
+					r.Post("/dormitories/{dormitoryId}/api-keys", keyH.Create)
+				})
+				// Invitation codes: 10 per hour per user against guessing (§11).
+				r.Group(func(r chi.Router) {
+					r.Use(rl(middleware.Rule{Bucket: "invitation", Limit: 10, Window: time.Hour, KeyFunc: middleware.ByUserOrIP}))
+					r.Post("/invitations/preview", dormH.PreviewInvitation)
+					r.Post("/invitations/redeem", dormH.RedeemInvitation)
+				})
+			})
+
+			// Users and API keys with the right scope (menu integration).
 			r.Group(func(r chi.Router) {
 				r.Use(rl(readRule()))
-				r.Get("/me", authH.Me)
-				r.Get("/me/dormitories", dormH.Mine)
-				r.Get("/dormitories", dormH.Search)
-				r.Get("/dormitories/{dormitoryId}", dormH.Get)
 				r.Get("/dormitories/{dormitoryId}/menus", menuH.List)
 				r.Get("/dormitories/{dormitoryId}/menus/today", menuH.Today)
 				r.Get("/dormitories/{dormitoryId}/menus/week", menuH.Week)
+				r.Get("/dormitories/{dormitoryId}/menus/{menuId}", menuH.GetMenu)
 				r.Get("/dormitories/{dormitoryId}/meals/{mealId}", menuH.Meal)
 				r.Get("/dormitories/{dormitoryId}/meals/{mealId}/stats", menuH.MealStats)
+				r.Get("/dormitories/{dormitoryId}/meal-categories", menuH.ListCategories)
 			})
 			r.Group(func(r chi.Router) {
 				r.Use(rl(writeRule()))
-				r.Post("/dormitories", dormH.Create)
-				r.Post("/dormitories/{dormitoryId}/join", dormH.Join)
 				r.Post("/dormitories/{dormitoryId}/menus", menuH.Create)
-				r.Put("/dormitories/{dormitoryId}/meals/{mealId}/my-rating", menuH.PutRating)
-				r.Delete("/dormitories/{dormitoryId}/meals/{mealId}/my-rating", menuH.DeleteRating)
-				r.Put("/dormitories/{dormitoryId}/meals/{mealId}/my-recommendation", menuH.PutRecommendation)
-				r.Delete("/dormitories/{dormitoryId}/meals/{mealId}/my-recommendation", menuH.DeleteRecommendation)
+				r.Post("/dormitories/{dormitoryId}/menus/import", menuH.ImportMenus)
+				r.Patch("/dormitories/{dormitoryId}/menus/{menuId}", menuH.UpdateMenu)
+				r.Delete("/dormitories/{dormitoryId}/menus/{menuId}", menuH.DeleteMenu)
+				r.Post("/dormitories/{dormitoryId}/menus/{menuId}/meals", menuH.CreateMeal)
+				r.Patch("/dormitories/{dormitoryId}/meals/{mealId}", menuH.UpdateMeal)
+				r.Delete("/dormitories/{dormitoryId}/meals/{mealId}", menuH.DeleteMeal)
+				r.Post("/dormitories/{dormitoryId}/meal-categories", menuH.CreateCategory)
+				r.Patch("/dormitories/{dormitoryId}/meal-categories/{categoryId}", menuH.UpdateCategory)
+				r.Delete("/dormitories/{dormitoryId}/meal-categories/{categoryId}", menuH.DeleteCategory)
 			})
 		})
 	})

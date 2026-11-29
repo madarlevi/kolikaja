@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/madarlevi/kolikaja/apps/api/internal/apikeys"
 	"github.com/madarlevi/kolikaja/apps/api/internal/config"
 	httpapi "github.com/madarlevi/kolikaja/apps/api/internal/http"
 	"github.com/madarlevi/kolikaja/apps/api/migrations"
@@ -389,4 +390,103 @@ func (e *Env) Count(t *testing.T, sql string, args ...any) int {
 		t.Fatalf("count: %v", err)
 	}
 	return n
+}
+
+// ReqCookie is a cookie as a browser sends it: only name and value travel in a request.
+func ReqCookie(name, value string) *http.Cookie {
+	return &http.Cookie{Name: name, Value: value} // #nosec G124 -- request-side cookie in tests
+}
+
+// WithCookies sends cookies (web session).
+func WithCookies(cookies ...*http.Cookie) RequestOption {
+	return func(r *http.Request) {
+		for _, c := range cookies {
+			r.AddCookie(c)
+		}
+	}
+}
+
+// Origin is the web origin of the test instance (PUBLIC_BASE_URL).
+const Origin = "http://kolikaja.test"
+
+// Cookies returns the cookies set by the response.
+func (r Response) Cookies() []*http.Cookie {
+	return (&http.Response{Header: r.Header}).Cookies()
+}
+
+// Cookie returns the value of the named cookie set by the response.
+func (r Response) Cookie(name string) *http.Cookie {
+	for _, c := range r.Cookies() {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+// WebSession is a logged-in browser: its cookies and CSRF token.
+type WebSession struct {
+	Cookies []*http.Cookie
+	CSRF    string
+}
+
+// Options for an unsafe cookie request: cookies, CSRF header and same-origin Origin.
+func (s WebSession) Options() []RequestOption {
+	return []RequestOption{WithCookies(s.Cookies...), WithHeader("X-CSRF-Token", s.CSRF), WithHeader("Origin", Origin)}
+}
+
+// WebLogin logs in with the web flow and returns the session cookies.
+func (e *Env) WebLogin(t *testing.T, u User) WebSession {
+	t.Helper()
+	res := e.Do(t, http.MethodPost, V1+"/auth/web/login", "", map[string]any{"email": u.Email, "password": u.Password},
+		WithHeader("Origin", Origin))
+	if res.Status != http.StatusOK {
+		t.Fatalf("web login: %d %s", res.Status, res.Body)
+	}
+	var s WebSession
+	for _, c := range res.Cookies() {
+		if c.Value == "" {
+			continue
+		}
+		if c.Name == "kk_csrf" {
+			s.CSRF = c.Value
+		}
+		if c.Name != "kk_refresh" {
+			s.Cookies = append(s.Cookies, ReqCookie(c.Name, c.Value))
+		}
+	}
+	return s
+}
+
+// NewAPIKey inserts a dormitory API key created by admin and returns the full key. It writes
+// the row directly (like the other fixtures) so that the per-user "sensitive" limit of the
+// createDormitoryApiKey endpoint does not constrain tests; that endpoint has its own tests.
+func (e *Env) NewAPIKey(t *testing.T, dormitoryID uuid.UUID, admin User, scopes ...string) string {
+	t.Helper()
+	key, prefix, hash, err := apikeys.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := e.Clock.Now().UTC()
+	e.Exec(t, `INSERT INTO api_keys (id, dormitory_id, name, key_prefix, key_hash, scopes, rate_limit_per_minute, created_by, created_at, expires_at)
+		VALUES ($1, $2, 'test integration', $3, $4, $5, 60, $6, $7, $8)`,
+		uuid.Must(uuid.NewV7()), dormitoryID, prefix, hash, scopes, admin.ID, now, now.AddDate(0, 0, 30))
+	return key
+}
+
+// NewInvitation creates an invitation code through the API as admin.
+func (e *Env) NewInvitation(t *testing.T, dormitoryID uuid.UUID, admin User) (uuid.UUID, string) {
+	t.Helper()
+	res := e.Do(t, http.MethodPost, V1+"/dormitories/"+dormitoryID.String()+"/invitations", admin.Token, map[string]any{"label": "test"})
+	if res.Status != http.StatusCreated {
+		t.Fatalf("create invitation: %d %s", res.Status, res.Body)
+	}
+	var out struct {
+		Invitation struct {
+			ID uuid.UUID `json:"id"`
+		} `json:"invitation"`
+		Code string `json:"code"`
+	}
+	res.Decode(t, &out)
+	return out.Invitation.ID, out.Code
 }

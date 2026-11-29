@@ -22,12 +22,14 @@ const (
 	ActorUser      = "user"
 	ActorSystem    = "system"
 	ActorAnonymous = "anonymous"
+	ActorAPIKey    = "api_key"
 )
 
 // Entry is one audit row.
 type Entry struct {
 	ActorType   string
 	ActorUserID *uuid.UUID
+	ActorKeyID  *uuid.UUID
 	DormitoryID *uuid.UUID
 	Action      string
 	TargetType  string
@@ -64,11 +66,21 @@ func Write(ctx context.Context, q db.Querier, e Entry) error {
 		network = &s
 	}
 	_, err = q.Exec(ctx, `
-		INSERT INTO audit_logs (id, actor_type, actor_user_id, dormitory_id, action, target_type, target_id, request_id, ip_network, metadata)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::cidr, $10)`,
-		id, e.ActorType, e.ActorUserID, e.DormitoryID, e.Action, target, e.TargetID, requestID, network, metaJSON)
+		INSERT INTO audit_logs (id, actor_type, actor_user_id, actor_api_key_id, dormitory_id, action, target_type, target_id, request_id, ip_network, metadata)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::cidr, $11)`,
+		id, e.ActorType, e.ActorUserID, e.ActorKeyID, e.DormitoryID, e.Action, target, e.TargetID, requestID, network, metaJSON)
 	if err != nil {
 		return fmt.Errorf("audit: insert %s: %w", e.Action, err)
 	}
 	return nil
+}
+
+// Actor returns an entry with the actor fields of a user or an API key principal.
+func Actor(userID uuid.UUID, keyID *uuid.UUID) Entry {
+	if keyID != nil {
+		k := *keyID
+		return Entry{ActorType: ActorAPIKey, ActorKeyID: &k}
+	}
+	u := userID
+	return Entry{ActorType: ActorUser, ActorUserID: &u}
 }

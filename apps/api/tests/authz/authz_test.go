@@ -321,6 +321,21 @@ func TestAuthz_ListMenus(t *testing.T) {
 	if got := statuses(res[4]); len(got) != 2 {
 		t.Errorf("moderator sees %v, want published and draft", got)
 	}
+	k := apiKeys(t, f)
+	kres := krun(t,
+		kcheck{name: "key of B on A", key: k.readB, method: http.MethodGet, path: dorm(f.dormA) + q, want: 404},
+		kcheck{name: "instance key on A", key: k.instance, method: http.MethodGet, path: dorm(f.dormA) + q, want: 404},
+		kcheck{name: "stats-only key", key: k.stats, method: http.MethodGet, path: dorm(f.dormA) + q, want: 403},
+		kcheck{name: "read key asks for drafts", key: k.read, method: http.MethodGet, path: dorm(f.dormA) + q + "&include_drafts=true", want: 403},
+		kcheck{name: "read key", key: k.read, method: http.MethodGet, path: dorm(f.dormA) + q, want: 200},
+		kcheck{name: "write key asks for drafts", key: k.write, method: http.MethodGet, path: dorm(f.dormA) + q + "&include_drafts=true", want: 200},
+	)
+	if got := statuses(kres[4]); len(got) != 1 || got[0] != "published" {
+		t.Errorf("read key sees %v, want one published menu", got)
+	}
+	if got := statuses(kres[5]); len(got) != 2 {
+		t.Errorf("write key sees %v, want published and draft", got)
+	}
 }
 
 func TestAuthz_CreateMenu(t *testing.T) {
@@ -341,6 +356,16 @@ func TestAuthz_CreateMenu(t *testing.T) {
 		check{name: "category of another dormitory", user: &f.moderatorA, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: crossCat, want: 422},
 		check{name: "moderator", user: &f.moderatorA, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: body, want: 201},
 	)
+	k := apiKeys(t, f)
+	keyBody := map[string]any{"menu_date": env.Today().AddDate(0, 1, 2).Format("2006-01-02"), "meals": []map[string]any{{"name": "Lecsó"}}}
+	krun(t,
+		kcheck{name: "write key of B on A", key: k.writeB, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: keyBody, want: 404},
+		kcheck{name: "instance key on A", key: k.instance, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: keyBody, want: 404},
+		kcheck{name: "read key", key: k.read, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: keyBody, want: 403},
+		kcheck{name: "stats-only key", key: k.stats, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: keyBody, want: 403},
+		kcheck{name: "write key, forged dormitory_id", key: k.write, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: forged, want: 400},
+		kcheck{name: "write key", key: k.write, method: http.MethodPost, path: dorm(f.dormA) + "/menus", body: keyBody, want: 201},
+	)
 	if n := env.Count(t, `SELECT count(*) FROM menus WHERE dormitory_id = $1 AND menu_date >= $2`, f.dormB, env.Today().AddDate(0, 1, 0)); n != 0 {
 		t.Error("a menu was created in dormitory B")
 	}
@@ -357,6 +382,14 @@ func TestAuthz_GetTodayMenus(t *testing.T) {
 		check{name: "member of B, forged query on A", user: &f.outsider, method: http.MethodGet, path: dorm(f.dormA) + "/menus/today?dormitory_id=" + f.dormB.String(), want: 404},
 	)
 	assertMeals(t, res[2], f.todayMealA, f.todayMealB, f.draftMealA)
+	k := apiKeys(t, f)
+	kres := krun(t,
+		kcheck{name: "key of B on A", key: k.readB, method: http.MethodGet, path: dorm(f.dormA) + "/menus/today", want: 404},
+		kcheck{name: "instance key on A", key: k.instance, method: http.MethodGet, path: dorm(f.dormA) + "/menus/today", want: 404},
+		kcheck{name: "stats-only key", key: k.stats, method: http.MethodGet, path: dorm(f.dormA) + "/menus/today", want: 403},
+		kcheck{name: "read key, forged query", key: k.read, method: http.MethodGet, path: dorm(f.dormA) + "/menus/today?dormitory_id=" + f.dormB.String(), want: 200},
+	)
+	assertMeals(t, kres[3], f.todayMealA, f.todayMealB, f.draftMealA)
 }
 
 func TestAuthz_GetWeekMenus(t *testing.T) {
@@ -369,6 +402,14 @@ func TestAuthz_GetWeekMenus(t *testing.T) {
 		check{name: "member of A", user: &f.memberA, method: http.MethodGet, path: path, want: 200},
 	)
 	assertMeals(t, res[3], f.todayMealA, f.todayMealB, f.draftMealA)
+	k := apiKeys(t, f)
+	kres := krun(t,
+		kcheck{name: "key of B on A", key: k.readB, method: http.MethodGet, path: path, want: 404},
+		kcheck{name: "instance key on A", key: k.instance, method: http.MethodGet, path: path, want: 404},
+		kcheck{name: "stats-only key", key: k.stats, method: http.MethodGet, path: path, want: 403},
+		kcheck{name: "read key", key: k.read, method: http.MethodGet, path: path, want: 200},
+	)
+	assertMeals(t, kres[3], f.todayMealA, f.todayMealB, f.draftMealA)
 }
 
 // assertMeals requires want in the response body and none of the others.
@@ -403,11 +444,35 @@ func mealReadChecks(f *fixture, suffix string) []check {
 func TestAuthz_GetMeal(t *testing.T) {
 	f := setup(t)
 	run(t, mealReadChecks(f, "")...)
+	k := apiKeys(t, f)
+	res := krun(t,
+		kcheck{name: "key of B on A's meal", key: k.readB, method: http.MethodGet, path: meal(f.dormA, f.todayMealA), want: 404},
+		kcheck{name: "key of A, B's meal under A", key: k.read, method: http.MethodGet, path: meal(f.dormA, f.todayMealB), want: 404},
+		kcheck{name: "instance key", key: k.instance, method: http.MethodGet, path: meal(f.dormA, f.todayMealA), want: 404},
+		kcheck{name: "stats-only key", key: k.stats, method: http.MethodGet, path: meal(f.dormA, f.todayMealA), want: 403},
+		kcheck{name: "read key, draft meal", key: k.read, method: http.MethodGet, path: meal(f.dormA, f.draftMealA), want: 404},
+		kcheck{name: "write key, draft meal", key: k.write, method: http.MethodGet, path: meal(f.dormA, f.draftMealA), want: 200},
+		kcheck{name: "read key", key: k.read, method: http.MethodGet, path: meal(f.dormA, f.todayMealA), want: 200},
+	)
+	var detail map[string]any
+	res[6].Decode(t, &detail)
+	if detail["my_rating"] != nil || detail["my_recommendation"] != nil {
+		t.Errorf("per-user fields are set for an API key: %s", res[6].Body)
+	}
 }
 
 func TestAuthz_GetMealStats(t *testing.T) {
 	f := setup(t)
 	run(t, mealReadChecks(f, "/stats")...)
+	k := apiKeys(t, f)
+	krun(t,
+		kcheck{name: "stats key of B on A's meal", key: k.statsB, method: http.MethodGet, path: meal(f.dormA, f.todayMealA) + "/stats", want: 404},
+		kcheck{name: "stats key of A, B's meal under A", key: k.stats, method: http.MethodGet, path: meal(f.dormA, f.todayMealB) + "/stats", want: 404},
+		kcheck{name: "instance key", key: k.instance, method: http.MethodGet, path: meal(f.dormA, f.todayMealA) + "/stats", want: 404},
+		kcheck{name: "read key without stats:read", key: k.read, method: http.MethodGet, path: meal(f.dormA, f.todayMealA) + "/stats", want: 403},
+		kcheck{name: "stats key, draft meal", key: k.stats, method: http.MethodGet, path: meal(f.dormA, f.draftMealA) + "/stats", want: 404},
+		kcheck{name: "stats key", key: k.stats, method: http.MethodGet, path: meal(f.dormA, f.todayMealA) + "/stats", want: 200},
+	)
 }
 
 func writeChecks(f *fixture, mealA, mealB uuid.UUID, method, suffix string, body any) []check {

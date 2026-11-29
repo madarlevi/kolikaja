@@ -106,6 +106,9 @@ func ByIP(r *http.Request) string { return ClientKey(r.Context()) }
 // ByUserOrIP keys a rule by user ID when authenticated, otherwise by client address.
 func ByUserOrIP(r *http.Request) string {
 	if p, ok := principal.From(r.Context()); ok {
+		if p.APIKey != nil {
+			return "key:" + p.APIKey.ID.String()
+		}
 		return "user:" + p.UserID.String()
 	}
 	return "ip:" + ClientKey(r.Context())

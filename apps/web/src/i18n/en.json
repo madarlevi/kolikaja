@@ -1,0 +1,433 @@
+{
+  "app": {
+    "home": "KoliKaja – home",
+    "tagline": "KoliKaja · open-source dormitory menus and ratings (AGPL-3.0-only)"
+  },
+  "nav": {
+    "skip": "Skip to content",
+    "today": "Today",
+    "week": "Week",
+    "admin": "Manage",
+    "profile": "Profile",
+    "main": "Main navigation",
+    "signedInAs": "Signed in as {{name}}",
+    "switchDormitory": "Switch dormitory",
+    "chooseDormitory": "Choose a dormitory",
+    "current": "current",
+    "joinOrCreate": "Join or create a dormitory"
+  },
+  "state": {
+    "loading": "Loading…",
+    "requestId": "Request ID",
+    "offline": "You are offline. You see previously loaded data; changes cannot be saved right now."
+  },
+  "action": {
+    "retry": "Retry",
+    "close": "Close",
+    "back": "Back",
+    "undo": "Undo",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "save": "Save",
+    "copy": "Copy",
+    "copied": "Copied to clipboard",
+    "loadMore": "Load more"
+  },
+  "error": {
+    "generic": "Something went wrong. Please try again.",
+    "network_error": "Could not reach the server. Check your connection.",
+    "bad_request": "Invalid request.",
+    "ambiguous_credentials": "More than one kind of sign-in was sent. Sign out and in again.",
+    "unauthenticated": "You need to sign in.",
+    "invalid_credentials": "Wrong e-mail address or password.",
+    "invalid_token": "Your session expired. Please sign in again.",
+    "session_revoked": "Your session has ended. Please sign in again.",
+    "forbidden": "You are not allowed to do this.",
+    "csrf_failed": "The request was refused for security reasons. Reload the page.",
+    "suspended": "Your account is read-only in this dormitory at the moment.",
+    "banned": "You are banned from this dormitory.",
+    "account_banned": "Your account is banned.",
+    "feature_disabled": "This feature is turned off.",
+    "invitation_required": "This dormitory needs an invitation code.",
+    "not_found": "Not found.",
+    "invitation_invalid": "The invitation code is invalid, expired or used up.",
+    "conflict": "Conflict: it was changed in the meantime or already exists.",
+    "already_exists": "This already exists.",
+    "already_member": "You are already a member of this dormitory.",
+    "already_reported": "You already reported this.",
+    "last_admin": "You are the last administrator. Appoint someone else first.",
+    "rating_closed": "This meal cannot be rated right now.",
+    "upload_missing": "The upload was not found.",
+    "validation_failed": "Some fields are invalid. Fix them and try again.",
+    "image_rejected": "The image was rejected.",
+    "payload_too_large": "The request is too large.",
+    "unsupported_media_type": "Unsupported format.",
+    "rate_limited": "Too many requests. Wait a little and try again.",
+    "internal_error": "A server error occurred. Please try again later.",
+    "service_unavailable": "The service is temporarily unavailable."
+  },
+  "validation": {
+    "required": "Required.",
+    "unknown_field": "Unknown field.",
+    "too_short": "Too short.",
+    "too_long": "Too long.",
+    "too_small": "Too small.",
+    "too_large": "Too large.",
+    "out_of_range": "Outside the allowed range.",
+    "invalid_format": "Invalid format.",
+    "invalid_value": "Invalid value.",
+    "not_allowed": "Not allowed.",
+    "duplicate": "Duplicate value.",
+    "incorrect": "Incorrect.",
+    "too_common": "This password is too common; choose another one.",
+    "unsupported_type": "Unsupported type.",
+    "invalid_image": "Invalid image.",
+    "dimensions_exceeded": "Image dimensions too large.",
+    "range_too_long": "Range too long."
+  },
+  "auth": {
+    "email": "E-mail address",
+    "password": "Password",
+    "passwordHint": "At least {{min}} characters. A longer sentence makes a good password.",
+    "displayName": "Display name",
+    "logout": "Sign out",
+    "login": {
+      "title": "Sign in",
+      "submit": "Sign in",
+      "noAccount": "No account yet?"
+    },
+    "register": {
+      "title": "Create account",
+      "submit": "Create account",
+      "haveAccount": "Already have an account?",
+      "notice": "Your display name is visible to the members of your dormitories. Your e-mail address is not shown to others.",
+      "done": "Your account is ready. Please sign in."
+    }
+  },
+  "dormitory": {
+    "notMember": {
+      "title": "You are not a member of this dormitory",
+      "text": "You may have left, been removed, or the dormitory was closed."
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "This address does not exist.",
+    "home": "Back to the home page"
+  },
+  "menu": {
+    "todayAt": "Today's menu · {{name}}",
+    "today": {
+      "empty": "No menu published for today yet",
+      "emptyText": "Check back later, or open the weekly menu."
+    },
+    "openWeek": "Weekly menu",
+    "noMenu": "No menu",
+    "noMeals": "This menu has no meals yet.",
+    "otherMeals": "Other",
+    "periods": "Meal periods",
+    "days": "Days of the week",
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "period": {
+      "breakfast": "Breakfast",
+      "lunch": "Lunch",
+      "dinner": "Dinner",
+      "all_day": "All day"
+    },
+    "status": {
+      "draft": "Draft",
+      "published": "Published"
+    }
+  },
+  "meal": {
+    "noPhoto": "No photo yet",
+    "photoAlt": "Photo: {{name}}",
+    "allergens": "Allergens",
+    "allergensUnknown": "The dormitory has not provided allergen information.",
+    "allergensUnknownShort": "allergens: no data",
+    "allergensNone": "According to the dormitory it contains none of the 14 main allergen groups.",
+    "allergenNotice": "Allergen information comes from the dormitory. If you have a food allergy, always check with the kitchen or the food provider."
+  },
+  "rating": {
+    "title": "Your rating",
+    "groupLabel": "Rating from 1 to 5",
+    "prompt": "Tap a number to rate.",
+    "label": {
+      "1": "Don't even go",
+      "2": "Skip it unless you're starving",
+      "3": "Edible if there's nothing else",
+      "4": "Honestly, not that bad",
+      "5": "Definitely edible"
+    },
+    "saved": "Rating saved: {{value}}",
+    "removed": "Rating removed",
+    "remove": "Remove rating",
+    "notYet": "Rating opens on the day the meal is served.",
+    "closed": "The rating period has ended.",
+    "closesAt": "You can rate until {{date}}"
+  },
+  "recommend": {
+    "title": "Would you recommend it?",
+    "yes": "Recommend",
+    "no": "Don't recommend"
+  },
+  "stats": {
+    "title": "Community rating",
+    "noRatings": "No ratings yet",
+    "count_one": "{{count}} rating",
+    "count_other": "{{count}} ratings",
+    "fewRatings_one": "{{count}} rating (average shown from 3)",
+    "fewRatings_other": "{{count}} ratings (average shown from 3)",
+    "recommendShare": "{{percent}}% recommend",
+    "recommendCounts": "Recommend: {{yes}} · Don't recommend: {{no}}",
+    "trusted": "Trusted reviewers' average: {{average}} ({{count}})",
+    "mine": "You"
+  },
+  "allergen": {
+    "gluten": "Gluten",
+    "crustaceans": "Crustaceans",
+    "eggs": "Eggs",
+    "fish": "Fish",
+    "peanuts": "Peanuts",
+    "soybeans": "Soybeans",
+    "milk": "Milk",
+    "tree_nuts": "Tree nuts",
+    "celery": "Celery",
+    "mustard": "Mustard",
+    "sesame": "Sesame",
+    "sulphites": "Sulphur dioxide and sulphites",
+    "lupin": "Lupin",
+    "molluscs": "Molluscs"
+  },
+  "role": {
+    "member": "Member",
+    "moderator": "Moderator",
+    "admin": "Administrator"
+  },
+  "user": {
+    "deleted": "Deleted user"
+  },
+  "dormitories": {
+    "title": "Dormitories",
+    "onboarding": "You are not a member of any dormitory yet. Enter the invitation code you received, or find a public dormitory.",
+    "members_one": "{{count}} member",
+    "members_other": "{{count}} members",
+    "join": "Join",
+    "open": "Open",
+    "inviteOnly": "Joining requires an invitation.",
+    "invitation": {
+      "title": "Invitation code",
+      "code": "Code",
+      "hint": "Format: XXXX-XXXX-XXXX-XXXX. Case, spaces and dashes do not matter.",
+      "check": "Check code",
+      "preview": "This code is for: {{name}}",
+      "expires": "The code expires: {{date}}",
+      "join": "Join"
+    },
+    "search": {
+      "title": "Public dormitories",
+      "label": "Search by name or city",
+      "empty": "No results",
+      "emptyText": "Private dormitories are not listed; you join them with an invitation code."
+    },
+    "create": {
+      "title": "New dormitory",
+      "text": "Create your dormitory's page. You become its administrator.",
+      "open": "Create a dormitory",
+      "submit": "Create"
+    }
+  },
+  "profile": {
+    "dormitories": "My dormitories",
+    "noDormitories": "You are not a member of any dormitory yet",
+    "globalAdmin": "Instance administrator",
+    "trusted": "Trusted reviewer",
+    "leave": "Leave",
+    "leaveTitle": "Leave {{name}}?",
+    "leaveText": "You will no longer see this dormitory's menu. You can come back with an invitation code or, for open dormitories, by joining again."
+  },
+  "settings": {
+    "title": "Settings",
+    "language": "Language",
+    "switchLanguage": "Magyar",
+    "locale": {
+      "hu": "Magyar",
+      "en": "English"
+    },
+    "themeTitle": "Appearance",
+    "themes": {
+      "dark": "Dark",
+      "light": "Light"
+    }
+  },
+  "about": {
+    "title": "About",
+    "copyright": "Copyright (C) 2026 madarlevi",
+    "noWarranty": "KoliKaja is free software under the GNU Affero General Public License version 3 only (AGPL-3.0-only) and comes with ABSOLUTELY NO WARRANTY, to the extent permitted by applicable law.",
+    "licenseText": "Licence (AGPL-3.0-only)",
+    "operator": {
+      "privacy": "Privacy policy",
+      "terms": "Terms of use",
+      "trademarks": "Trademarks",
+      "contact": "Operator contact"
+    },
+    "version": "version {{version}}",
+    "source": "Source code",
+    "thirdParty": "Licences of the open-source components used",
+    "trademark": "The AGPL licenses the code, not the name \"KoliKaja\"; forks are welcome under a different name."
+  },
+  "admin": {
+    "title": "Manage",
+    "optional": "Optional.",
+    "saved": "Saved",
+    "noChanges": "Nothing changed.",
+    "revoke": "Revoke",
+    "forbidden": {
+      "title": "No access",
+      "text": "This area is for the dormitory's moderators and administrators."
+    },
+    "menus": {
+      "title": "Weekly menu",
+      "integrationNote": "Menus are normally sent by the dormitory's menu application through the API. Here you can correct them or add a menu by hand.",
+      "addMenu": "Add menu",
+      "editMenu": "Edit menu",
+      "deleteMenu": "Delete menu",
+      "deleteMenuText": "The menu and its meals disappear for members. Ratings are kept but no longer visible.",
+      "publish": "Publish",
+      "unpublish": "Unpublish",
+      "published": "Menu published",
+      "unpublished": "Menu unpublished (draft)",
+      "period": "Meal period",
+      "menuTitle": "Title",
+      "note": "Note",
+      "status": "Status",
+      "addMeal": "Add meal",
+      "editMeal": "Edit meal",
+      "editMealNamed": "Edit {{name}}",
+      "deleteMeal": "Delete meal",
+      "deleteMealNote": "Deleting a meal also hides its ratings.",
+      "mealName": "Meal name",
+      "mealDescription": "Description",
+      "category": "Category",
+      "noCategory": "No category",
+      "noCategories": "Add categories on the Categories tab.",
+      "allergensKnown": "Allergen information is known",
+      "allergensKnownHint": "Turn off when there is no data. Turned on and left empty means: none of the 14 groups.",
+      "allergenNote": "Allergen note",
+      "position": "Order"
+    },
+    "categories": {
+      "title": "Categories",
+      "text": "Categories (for example Soup, Menu A, Dessert) group the meals. Lower numbers come first.",
+      "add": "Add category",
+      "edit": "Edit category",
+      "editNamed": "Edit {{name}}",
+      "name": "Name",
+      "positionHint": "Between 0 and 1000; lower comes first.",
+      "empty": "No categories yet",
+      "emptyText": "The import creates missing categories automatically."
+    },
+    "members": {
+      "title": "Members",
+      "search": "Search by name",
+      "role": "Role",
+      "allRoles": "All roles",
+      "roleHint": "Administrators manage everything; moderators manage menus and the trusted reviewer flag.",
+      "trusted": "Trusted reviewer",
+      "trustedHint": "The average of trusted reviewers is also shown separately.",
+      "manage": "Manage",
+      "remove": "Remove from dormitory",
+      "confirmRemove": "Really remove?",
+      "empty": "No results",
+      "you": "you",
+      "joined": "Joined: {{date}}"
+    },
+    "invitations": {
+      "title": "Invitations",
+      "text": "Anyone with an invitation code can join as a member. The code is shown only when it is created.",
+      "create": "New invitation",
+      "label": "Label",
+      "labelHint": "Only visible to you, for example: 2nd floor.",
+      "maxUses": "Number of uses",
+      "maxUsesHint": "Leave empty for unlimited.",
+      "days": "Valid for (days)",
+      "showOnce": "Copy it now: this code cannot be shown again later.",
+      "unlabelled": "No label",
+      "uses": "Used: {{used}} / {{max}}",
+      "expires": "Expires: {{date}}",
+      "empty": "No invitations yet",
+      "status": {
+        "active": "Active",
+        "expired": "Expired",
+        "exhausted": "Used up",
+        "revoked": "Revoked"
+      }
+    },
+    "apiKeys": {
+      "title": "API keys",
+      "text": "With an API key the dormitory's menu application can send the weekly menu automatically. A key can only access this dormitory, and only with the selected permissions.",
+      "endpoint": "Endpoint:",
+      "docs": "The exact format is described in docs/integration/menu-api.md.",
+      "create": "New API key",
+      "name": "Name",
+      "nameHint": "For example: Menu server.",
+      "scopes": "Permissions",
+      "days": "Valid for (days, at most 730)",
+      "rateLimit": "Requests per minute",
+      "showOnce": "Copy it now and store it safely in the menu application's secret settings. The key cannot be shown again later.",
+      "expires": "Expires: {{date}}",
+      "lastUsed_one": "Last used: {{date}} ({{count}} request)",
+      "lastUsed_other": "Last used: {{date}} ({{count}} requests)",
+      "neverUsed": "Never used",
+      "empty": "No API keys yet",
+      "scope": {
+        "menus:write": "Send and change menus (import).",
+        "menus:read": "Read menus.",
+        "stats:read": "Read meal statistics.",
+        "dormitories:read": "Read the dormitory's details (future extension).",
+        "announcements:write": "Send announcements (future extension)."
+      },
+      "status": {
+        "active": "Active",
+        "expired": "Expired",
+        "revoked": "Revoked"
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "general": "General",
+      "name": "Name",
+      "slug": "Short identifier",
+      "slugHint": "Lowercase letters, digits and dashes, for example petofi-kollegium.",
+      "city": "City",
+      "address": "Address",
+      "description": "Description",
+      "timezone": "Time zone",
+      "access": "Access",
+      "visibility": "Visibility",
+      "visibilityHint": "A public dormitory appears in search; a private one can only be joined with an invitation.",
+      "visibilities": {
+        "private": "Private",
+        "public": "Public"
+      },
+      "joinPolicy": "Joining",
+      "joinPolicies": {
+        "invite_only": "Invitation only",
+        "open": "Anyone can join"
+      },
+      "ratings": "Ratings",
+      "ratingWindow": "Rating period (days)",
+      "ratingWindowHint": "Meals can be rated for this many days after the menu date. Leave empty for no limit.",
+      "comments": "Allow comments",
+      "photos": "Allow photos",
+      "futureHint": "This feature arrives in a later version; the setting can already be saved.",
+      "customRatingsNote": "Custom rating scales may come in a later version. For now every dormitory uses the common 1–5 scale.",
+      "danger": "Danger zone",
+      "delete": "Delete dormitory",
+      "deleteText": "The dormitory and all its memberships end; API keys and invitations stop working. This cannot be undone.",
+      "deleteConfirm": "To confirm, type the short identifier: {{slug}}",
+      "deleteFinal": "Delete permanently"
+    }
+  }
+}

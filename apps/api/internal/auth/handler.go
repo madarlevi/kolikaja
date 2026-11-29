@@ -24,11 +24,12 @@ type Handler struct {
 	svc     *Service
 	limiter *middleware.Limiter
 	logger  *slog.Logger
+	web     WebConfig
 }
 
 // NewHandler returns the handler.
-func NewHandler(svc *Service, limiter *middleware.Limiter, logger *slog.Logger) *Handler {
-	return &Handler{svc: svc, limiter: limiter, logger: logger}
+func NewHandler(svc *Service, limiter *middleware.Limiter, logger *slog.Logger, web WebConfig) *Handler {
+	return &Handler{svc: svc, limiter: limiter, logger: logger, web: web}
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -62,33 +63,45 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 // client addresses (docs/ARCHITECTURE.md §11).
 const maxFailuresPerAccount = 100
 
+// loginLimits applies the per-client and per-account login limits (docs/ARCHITECTURE.md §11).
+// It returns false after writing a 429; otherwise the returned function must be deferred: it
+// counts the attempt as a failure when *failed is true at that point.
+func (h *Handler) loginLimits(w http.ResponseWriter, r *http.Request, rawEmail string, failed *bool) (func(), bool) {
+	email := strings.ToLower(strings.TrimSpace(rawEmail))
+	if email == "" || len(email) > 254 {
+		return func() {}, true // validation rejects it; no key from unbounded input
+	}
+	// Keys hold a hash, never the raw input, so their size is bounded.
+	sum := sha256.Sum256([]byte(email))
+	account := hex.EncodeToString(sum[:16])
+	failures := "login-failures|" + account
+	perClient := "login-account|" + middleware.ClientKey(r.Context()) + "|" + account
+	if !h.limiter.Peek(failures, maxFailuresPerAccount) || !h.limiter.Allow(perClient, 5, time.Minute).Allowed {
+		w.Header().Set("Retry-After", "60")
+		h.fail(w, r, apierror.New(http.StatusTooManyRequests, apierror.RateLimited, "Too many login attempts. Try again later."))
+		return nil, false
+	}
+	return func() {
+		if *failed {
+			h.limiter.Allow(failures, maxFailuresPerAccount, time.Hour)
+		}
+	}, true
+}
+
 // LoginNative handles POST /auth/native/login. Besides the per-IP route limit, attempts
 // are limited per client and account, and failures per account across all clients.
 func (h *Handler) LoginNative(w http.ResponseWriter, r *http.Request) {
-	failed := false
 	var req NativeLoginRequest
 	if err := httpx.DecodeJSON(w, r, &req); err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if email != "" && len(email) <= 254 {
-		// Keys hold a hash, never the raw input, so their size is bounded.
-		sum := sha256.Sum256([]byte(email))
-		account := hex.EncodeToString(sum[:16])
-		failures := "login-failures|" + account
-		perClient := "login-account|" + middleware.ClientKey(r.Context()) + "|" + account
-		if !h.limiter.Peek(failures, maxFailuresPerAccount) || !h.limiter.Allow(perClient, 5, time.Minute).Allowed {
-			w.Header().Set("Retry-After", "60")
-			h.fail(w, r, apierror.New(http.StatusTooManyRequests, apierror.RateLimited, "Too many login attempts. Try again later."))
-			return
-		}
-		defer func() {
-			if failed {
-				h.limiter.Allow(failures, maxFailuresPerAccount, time.Hour)
-			}
-		}()
+	failed := false
+	release, ok := h.loginLimits(w, r, req.Email, &failed)
+	if !ok {
+		return
 	}
+	defer release()
 	tokens, err := h.svc.LoginNative(r.Context(), req, clientInfo(r))
 	if err != nil {
 		failed = errors.Is(err, errInvalidCredentials)
@@ -113,11 +126,42 @@ func (h *Handler) RefreshNative(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, tokens)
 }
 
-// Logout handles POST /auth/logout.
+// Logout handles POST /auth/logout: bearer token (native) or access cookie (web, with CSRF
+// token and same-origin check). An expired but validly signed token is accepted. Web cookies
+// are cleared only for same-origin requests.
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
-	token, err := middleware.BearerToken(r)
-	if err != nil {
-		h.fail(w, r, err)
+	var token string
+	if r.Header.Get("Authorization") != "" {
+		t, err := middleware.BearerToken(r)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		token = t
+	} else if c, err := r.Cookie(h.web.Cookies.Access); err == nil && c.Value != "" {
+		// Cookies are cleared only for a same-origin request, so a cross-site page cannot log
+		// the user out (a form POST would otherwise apply the deletion cookies).
+		if !h.web.sameOrigin(r) {
+			h.fail(w, r, errCSRFFailed)
+			return
+		}
+		sessionID, ok := h.svc.SessionOf(c.Value)
+		if !ok {
+			h.web.clearCookies(w) // unusable token: nothing to revoke
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if !h.web.csrfValid(r, sessionID) {
+			h.fail(w, r, errCSRFFailed)
+			return
+		}
+		h.web.clearCookies(w)
+		token = c.Value
+	} else {
+		if h.web.sameOrigin(r) {
+			h.web.clearCookies(w)
+		}
+		h.fail(w, r, apierror.ErrUnauthenticated)
 		return
 	}
 	if err := h.svc.Logout(r.Context(), token); err != nil {

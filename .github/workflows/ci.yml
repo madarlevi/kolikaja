@@ -195,13 +195,17 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
-      - name: Install
-        run: npm ci
+      - name: Install (no install scripts)
+        run: npm ci --ignore-scripts
       - name: Require eslint-plugin-security
         run: |
           node -e "const p=require('./package.json');const d={...p.dependencies,...p.devDependencies};if(!d['eslint-plugin-security']){console.error('eslint-plugin-security must be a devDependency (docs/SECURITY-PLAN.md)');process.exit(1)}"
       - name: npm audit (high and critical fail)
         run: npm audit --audit-level=high
+      - name: Generated API client matches the contract
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts
       - name: Lint (includes eslint-plugin-security)
         run: npm run lint
       - name: Typecheck
@@ -425,7 +429,9 @@ jobs:
       - name: ZAP baseline
         uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
         with:
-          target: http://localhost:8080/api/v1/meta
+          # The web app root: ZAP spiders the HTML and assets served on the API port. The API
+          # operations are covered by the payload harness in the docker job.
+          target: http://localhost:8080/
           rules_file_name: .zap/rules.tsv
           cmd_options: -a
           allow_issue_writing: false

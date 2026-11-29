@@ -40,3 +40,33 @@ The API image is built on `gcr.io/distroless/static-debian12:nonroot`, which con
 packages under their own licences; their copyright files are in the image under
 `/usr/share/doc/`. The `postgres:17-alpine` image (PostgreSQL License) is pulled by the operator
 from Docker Hub and is not redistributed by this project.
+
+## Web app (bundled into the JavaScript and fonts served to browsers)
+
+The web app (`apps/web`) bundles the npm packages below, their runtime dependencies and the code that Tailwind CSS
+(preflight and generated CSS), Vite (module preload helper) and Rolldown (runtime helpers) inject into the
+output (92 packages on 2026-11-29: 89 MIT, 1 ISC, 1 0BSD, 1 OFL-1.1). `npm run build` writes the full licence
+texts of every bundled package to `third-party-licenses.txt`; the server publishes it at
+`/third-party-licenses.txt` and copies `LICENSE` next to it (served as `/LICENSE.txt`); and the About section and the
+login and registration pages link to both (docs/DECISIONS.md T-60). Direct dependencies:
+
+| Package | Version | Licence | Source |
+|---|---|---|---|
+| @fontsource-variable/inter (Inter typeface) | 5.3.0 | OFL-1.1 | https://github.com/fontsource/font-files |
+| @tanstack/react-query | 5.108.4 | MIT | https://github.com/TanStack/query |
+| i18next | 27.2.10 | MIT | https://github.com/i18next/i18next |
+| lucide-react | 1.83.0 | ISC | https://github.com/lucide-icons/lucide |
+| openapi-fetch | 0.17.0 | MIT | https://github.com/openapi-ts/openapi-typescript |
+| radix-ui | 1.8.1 | MIT | https://github.com/radix-ui/primitives |
+| react, react-dom | 19.3.1 | MIT | https://github.com/facebook/react |
+| react-i18next | 18.0.3 | MIT | https://github.com/i18next/react-i18next |
+| react-router | 8.5.3 | MIT | https://github.com/remix-run/react-router |
+| rolldown (runtime helpers only, via Vite) | 1.3.4 | MIT | https://github.com/rolldown/rolldown |
+| tailwindcss (injected CSS only) | 4.3.5 | MIT | https://github.com/tailwindlabs/tailwindcss |
+| vite (module preload helper only) | 8.4.0 | MIT | https://github.com/vitejs/vite |
+
+Apart from the code Tailwind CSS, Vite and Rolldown inject into the output, build and test tools (the
+rest of Vite, Rolldown and Tailwind CSS with their dependencies, TypeScript, ESLint, Vitest, Testing Library, MSW,
+openapi-typescript) are not shipped; their licences are in `apps/web/node_modules` after
+`npm ci`. The `node:24-alpine` and `golang:1.27.4-alpine` images are only used to build the web app and
+the Go binaries and are not part of the published image.

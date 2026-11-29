@@ -16,6 +16,7 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/audit"
 	"github.com/madarlevi/kolikaja/apps/api/internal/authz"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/apierror"
+	"github.com/madarlevi/kolikaja/apps/api/internal/platform/db"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/validate"
 	"github.com/madarlevi/kolikaja/apps/api/internal/principal"
 )
@@ -41,9 +42,16 @@ func today(loc *time.Location, now time.Time) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
 }
 
-// member checks membership and loads the dormitory context.
-func (s *Service) member(ctx context.Context, p principal.Principal, dormitoryID uuid.UUID, minRole string) (*authz.Membership, dormitoryContext, error) {
-	m, err := authz.Require(ctx, s.pool, dormitoryID, p.UserID, minRole)
+// Scopes of API keys accepted by read and write operations (docs/api/openapi.yaml x-api-key-scopes).
+var (
+	readScopes  = []string{"menus:read", "menus:write"}
+	writeScopes = []string{"menus:write"}
+)
+
+// member checks membership (or the API key's dormitory and scopes; no scopes = users only)
+// and loads the dormitory context.
+func (s *Service) member(ctx context.Context, p principal.Principal, dormitoryID uuid.UUID, minRole string, scopes ...string) (*authz.Membership, dormitoryContext, error) {
+	m, err := authz.Access(ctx, s.pool, p, dormitoryID, minRole, scopes...)
 	if err != nil {
 		return nil, dormitoryContext{}, err
 	}
@@ -56,7 +64,7 @@ func (s *Service) member(ctx context.Context, p principal.Principal, dormitoryID
 
 // Today returns the published menus of today in the dormitory's time zone.
 func (s *Service) Today(ctx context.Context, p principal.Principal, dormitoryID uuid.UUID) (DayMenus, error) {
-	_, dc, err := s.member(ctx, p, dormitoryID, authz.RoleMember)
+	_, dc, err := s.member(ctx, p, dormitoryID, authz.RoleMember, readScopes...)
 	if err != nil {
 		return DayMenus{}, err
 	}
@@ -70,7 +78,7 @@ func (s *Service) Today(ctx context.Context, p principal.Principal, dormitoryID 
 
 // Week returns the published menus of the ISO week containing date (default: this week).
 func (s *Service) Week(ctx context.Context, p principal.Principal, dormitoryID uuid.UUID, date string) (WeekMenus, error) {
-	_, dc, err := s.member(ctx, p, dormitoryID, authz.RoleMember)
+	_, dc, err := s.member(ctx, p, dormitoryID, authz.RoleMember, readScopes...)
 	if err != nil {
 		return WeekMenus{}, err
 	}
@@ -107,7 +115,7 @@ func (s *Service) List(ctx context.Context, p principal.Principal, dormitoryID u
 	if includeDrafts {
 		minRole = authz.RoleModerator
 	}
-	if _, _, err := s.member(ctx, p, dormitoryID, minRole); err != nil {
+	if _, _, err := s.member(ctx, p, dormitoryID, minRole, readScopes...); err != nil {
 		return MenuList{}, err
 	}
 	from, errFrom := time.Parse(dateLayout, fromRaw)
@@ -174,10 +182,10 @@ func applyExtras(m *MealSummary, x mealExtras) {
 
 // Create creates a daily menu with optional meals (moderators and above).
 func (s *Service) Create(ctx context.Context, p principal.Principal, dormitoryID uuid.UUID, req CreateMenuRequest) (Menu, error) {
-	if _, _, err := s.member(ctx, p, dormitoryID, authz.RoleModerator); err != nil {
+	if _, _, err := s.member(ctx, p, dormitoryID, authz.RoleModerator, writeScopes...); err != nil {
 		return Menu{}, err
 	}
-	if err := authz.RequireWritable(ctx, s.pool, dormitoryID, p.UserID); err != nil {
+	if err := authz.Writable(ctx, s.pool, p, dormitoryID); err != nil {
 		return Menu{}, err
 	}
 	var v validate.Collector
@@ -218,15 +226,11 @@ func (s *Service) Create(ctx context.Context, p principal.Principal, dormitoryID
 	}
 	now := s.now().UTC()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := insertMenu(ctx, tx, dormitoryID, menuID, p.UserID, date, period, title, note, status, now, meals); err != nil {
+		if err := insertMenu(ctx, tx, dormitoryID, menuID, actorUser(p), date, period, title, note, status, now, meals); err != nil {
 			return err
 		}
-		uid, did, mid := p.UserID, dormitoryID, menuID
-		return audit.Write(ctx, tx, audit.Entry{
-			ActorType: audit.ActorUser, ActorUserID: &uid, DormitoryID: &did,
-			Action: "menu.created", TargetType: "menu", TargetID: &mid,
-			Metadata: map[string]any{"menu_date": req.MenuDate, "meal_period": period, "status": status, "meals": len(meals)},
-		})
+		return s.audit(ctx, tx, p, dormitoryID, "menu.created", "menu", menuID,
+			map[string]any{"menu_date": req.MenuDate, "meal_period": period, "status": status, "meals": len(meals)})
 	})
 	if errors.Is(err, errDuplicate) {
 		return Menu{}, apierror.ConflictCode(apierror.Conflict, "A menu for this date and meal period already exists.")
@@ -252,12 +256,12 @@ func (s *Service) validateMeal(ctx context.Context, v *validate.Collector, dormi
 		return newMeal{}, err
 	}
 	nm := newMeal{ID: id, Name: validate.Text(m.Name), Position: index}
-	v.Length(prefix+".name", nm.Name, 1, 150, false)
-	nm.Description = optionalText(v, prefix+".description", m.Description, 0, 1000, true)
-	nm.AllergenNote = optionalText(v, prefix+".allergen_note", m.AllergenNote, 0, 300, true)
+	v.Length(join(prefix, "name"), nm.Name, 1, 150, false)
+	nm.Description = optionalText(v, join(prefix, "description"), m.Description, 0, 1000, true)
+	nm.AllergenNote = optionalText(v, join(prefix, "allergen_note"), m.AllergenNote, 0, 300, true)
 	if m.Position != nil {
 		if *m.Position < 0 || *m.Position > 1000 {
-			v.Add(prefix+".position", "out_of_range")
+			v.Add(join(prefix, "position"), "out_of_range")
 		}
 		nm.Position = *m.Position
 	}
@@ -266,11 +270,11 @@ func (s *Service) validateMeal(ctx context.Context, v *validate.Collector, dormi
 		list := []string{}
 		for _, a := range *m.Allergens {
 			if !Allergens[a] {
-				v.Add(prefix+".allergens", "invalid_value")
+				v.Add(join(prefix, "allergens"), "invalid_value")
 				break
 			}
 			if seen[a] {
-				v.Add(prefix+".allergens", "duplicate")
+				v.Add(join(prefix, "allergens"), "duplicate")
 				break
 			}
 			seen[a] = true
@@ -281,7 +285,7 @@ func (s *Service) validateMeal(ctx context.Context, v *validate.Collector, dormi
 	if m.CategoryID != nil {
 		cid, err := uuid.Parse(*m.CategoryID)
 		if err != nil {
-			v.Add(prefix+".category_id", "invalid_format")
+			v.Add(join(prefix, "category_id"), "invalid_format")
 			return nm, nil
 		}
 		ok, err := categoryExists(ctx, s.pool, dormitoryID, cid)
@@ -289,7 +293,7 @@ func (s *Service) validateMeal(ctx context.Context, v *validate.Collector, dormi
 			return nm, err
 		}
 		if !ok {
-			v.Add(prefix+".category_id", "invalid_value")
+			v.Add(join(prefix, "category_id"), "invalid_value")
 		}
 		nm.CategoryID = &cid
 	}
@@ -332,7 +336,11 @@ func ratingWindow(row mealRow, dc dormitoryContext, now time.Time) (bool, *time.
 
 // Meal returns meal details with statistics and the caller's own rating.
 func (s *Service) Meal(ctx context.Context, p principal.Principal, dormitoryID, mealID uuid.UUID) (MealDetail, error) {
-	m, dc, err := s.member(ctx, p, dormitoryID, authz.RoleMember)
+	return s.meal(ctx, p, dormitoryID, mealID, readScopes...)
+}
+
+func (s *Service) meal(ctx context.Context, p principal.Principal, dormitoryID, mealID uuid.UUID, scopes ...string) (MealDetail, error) {
+	m, dc, err := s.member(ctx, p, dormitoryID, authz.RoleMember, scopes...)
 	if err != nil {
 		return MealDetail{}, err
 	}
@@ -361,7 +369,7 @@ func (s *Service) Meal(ctx context.Context, p principal.Principal, dormitoryID, 
 
 // MealStats returns the statistics of a meal.
 func (s *Service) MealStats(ctx context.Context, p principal.Principal, dormitoryID, mealID uuid.UUID) (Stats, error) {
-	d, err := s.Meal(ctx, p, dormitoryID, mealID)
+	d, err := s.meal(ctx, p, dormitoryID, mealID, "stats:read")
 	return d.Stats, err
 }
 
@@ -482,4 +490,28 @@ func optionalText(v *validate.Collector, field string, raw *string, minLen, maxL
 		return nil
 	}
 	return &s
+}
+
+// actorUser is the user ID stored in created_by/updated_by columns: nil for API keys.
+func actorUser(p principal.Principal) *uuid.UUID {
+	if p.APIKey != nil {
+		return nil
+	}
+	u := p.UserID
+	return &u
+}
+
+func (s *Service) audit(ctx context.Context, q db.Querier, p principal.Principal, dormitoryID uuid.UUID, action, targetType string, targetID uuid.UUID, meta map[string]any) error {
+	e := audit.Actor(p.UserID, authz.KeyID(p))
+	did, tid := dormitoryID, targetID
+	e.DormitoryID, e.Action, e.TargetType, e.TargetID, e.Metadata = &did, action, targetType, &tid, meta
+	return audit.Write(ctx, q, e)
+}
+
+// join builds a field path such as meals[2].name ("name" without a prefix).
+func join(prefix, field string) string {
+	if prefix == "" {
+		return field
+	}
+	return prefix + "." + field
 }

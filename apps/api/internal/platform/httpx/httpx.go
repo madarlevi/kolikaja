@@ -72,3 +72,30 @@ func QueryLimit(r *http.Request) (int, error) {
 	}
 	return n, nil
 }
+
+// Optional is a JSON field of a PATCH body that distinguishes "absent" (Set false) from
+// "null" (Set and Null true) and a value.
+type Optional[T any] struct {
+	Set   bool
+	Null  bool
+	Value T
+}
+
+// UnmarshalJSON records that the field was present.
+func (o *Optional[T]) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	if string(b) == "null" {
+		o.Null = true
+		return nil
+	}
+	return json.Unmarshal(b, &o.Value)
+}
+
+// Ptr returns nil for null, otherwise a pointer to the value.
+func (o Optional[T]) Ptr() *T {
+	if o.Null {
+		return nil
+	}
+	v := o.Value
+	return &v
+}

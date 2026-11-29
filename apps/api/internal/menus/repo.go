@@ -311,7 +311,7 @@ type newMeal struct {
 	Position     int
 }
 
-func insertMenu(ctx context.Context, q db.Querier, dormitoryID, menuID, userID uuid.UUID, date time.Time, period string,
+func insertMenu(ctx context.Context, q db.Querier, dormitoryID, menuID uuid.UUID, userID *uuid.UUID, date time.Time, period string,
 	title, note *string, status string, now time.Time, meals []newMeal) error {
 	var publishedAt *time.Time
 	if status == "published" {

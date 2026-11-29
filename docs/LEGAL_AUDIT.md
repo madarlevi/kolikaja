@@ -65,3 +65,26 @@ AGPL source offer: README now distinguishes §13 (network use of modified versio
 copies); `SOURCE_CODE_URL` must be an absolute http(s) URL (fail fast). Open `TODO(operator)` items: security
 contact (SECURITY.md), legal URLs and contact per deployment, `SOURCE_CODE_URL` for modified versions, the
 operator's data-protection review.
+
+## 2026-11-29 – session 4 (web app on the same port, menu integration API, administration)
+Run by the `legal-auditor` subagent (read-only) on the uncommitted changes of `feat/web-admin-integration`, after a
+first pass whose findings (licences file scope, legal notice in the web app, AGPL-3.0-only wording, headers,
+THIRD_PARTY_LICENSES.md, ignore rules) had been fixed. This is a consistency check, not legal advice, and does not
+establish compliance.
+
+| Check | Result | Notes |
+|---|---|---|
+| 1 LICENSE | PASS | SHA-256 `0d96a4ff…abcb0`, 34 523 bytes, unchanged; `dist/LICENSE.txt` identical. |
+| 2 Licence identifier | PASS | `AGPL-3.0-only` in headers, `package.json`, contract, `/meta`, i18n strings and the generated licences file. |
+| 3 Copyright | PASS | Every new or changed file and the web legal notice: `Copyright (C) 2026 madarlevi`. |
+| 4 SPDX headers | PASS | All 113 changed or new files that support comments, incl. `index.html`, `tsconfig*.json`, generated `schema.d.ts`. |
+| 5 Placeholders | PASS | Operator fields empty by default; legal links shown only when configured; `TODO(operator)` where needed. |
+| 6 Unsupported claims | FAIL → fixed | PROGRESS marked the image work done without a CI run; now "not verified" until the run URL is recorded. |
+| 7 Trademarks | NOT CHECKED (TRADEMARKS.md, phase 7) | Web legal notice now states that the AGPL licenses the code, not the name; ARCHITECTURE §14 says the TRADEMARKS.md link follows in phase 7. |
+| 8 Disclaimer | NOT CHECKED (DISCLAIMER.md, phase 7) | AGPL no-warranty sentence in the web app (Hungarian wording corrected); allergen notice present. |
+| 9 Third-party licences | FAIL → fixed | High: the image's web stage had no `LICENSE`, so the build could not copy it (Dockerfile now copies it; smoke test checks `/LICENSE.txt`). Low: Rolldown's injected runtime added (92 packages); table, golang build image and T-60 text corrected. |
+| 10 Privacy | NOT CHECKED (PRIVACY.md, phase 7) | The built web app loads no external resources. |
+
+Also fixed: contract `servers` description (no bundled proxy since T-54), test host `kolikaja.test`, README no
+longer names other products. Open `TODO(operator)` items: security contact (SECURITY.md), legal URLs and contact
+per deployment, `SOURCE_CODE_URL` for modified versions, the operator's data-protection review, phase 7 documents.
