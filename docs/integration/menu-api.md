@@ -284,9 +284,8 @@ GET {base}/api/v1/dormitories/{dormitoryId}/menus?from=2026-12-07&to=2026-12-13&
 
 ## 7. Testing an integration
 
-- Run a local server with `docker compose up -d --build` (see the README), create an account,
-  make it administrator with `docker compose exec api /app/admin promote --email you@example.org`,
-  create a dormitory and an API key in the web app at `http://localhost:8080`.
+- Run a local server with `docker compose up -d` (see the README), create the administrator account
+  in the web app at `http://localhost:8080`, then a dormitory and an API key.
 - Send menus with `"status": "draft"` first. Check them in **Kezelés → Heti menü**, then send
   them again with `published`, or publish them there.
 - Every response carries a `X-Request-ID` header. Quote it when you report a problem to the operator.

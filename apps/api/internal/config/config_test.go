@@ -7,6 +7,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func env(m map[string]string) Getenv { return func(k string) string { return m[k] } }
@@ -38,12 +40,8 @@ func TestLoadDefaults(t *testing.T) {
 	}
 }
 
-func TestLoadRejectsMissingAndWeakSecrets(t *testing.T) {
+func TestLoadRejectsWeakSecrets(t *testing.T) {
 	e := base()
-	delete(e, "JWT_SECRET")
-	if _, err := Load(env(e), files(nil)); err == nil || !strings.Contains(err.Error(), "JWT_SECRET") {
-		t.Fatalf("missing secret not reported: %v", err)
-	}
 	e["JWT_SECRET"] = "short"
 	if _, err := Load(env(e), files(nil)); err == nil || !strings.Contains(err.Error(), "at least 32") {
 		t.Fatalf("weak secret not reported: %v", err)
@@ -69,6 +67,94 @@ func TestLoadReadsSecretFilesAndBuildsDSN(t *testing.T) {
 	}
 	if c.DatabaseURL != "postgres://kolikaja:p%40ss%2Fword@postgres:5432/kolikaja?sslmode=disable" { //nolint:gosec // #nosec G101 -- expected value of a fake test DSN.
 		t.Errorf("dsn = %s", c.DatabaseURL)
+	}
+}
+
+// The image's defaults: no environment at all (docs/DECISIONS.md T-65).
+func TestLoadWithoutAnySetting(t *testing.T) {
+	c, err := Load(env(map[string]string{}), files(nil))
+	if err != nil {
+		t.Fatalf("an empty environment must start: %v", err)
+	}
+	if c.Env != "production" || c.PublicBaseURL != DefaultPublicBaseURL || c.CookieSecure || c.PublicHTTPS {
+		t.Errorf("unexpected defaults: env=%s url=%s secure=%v", c.Env, c.PublicBaseURL, c.CookieSecure)
+	}
+	if c.JWTSecret != nil || c.DataDir != "/data" || !c.MigrateOnStart {
+		t.Errorf("JWT key must come from the data directory: secret=%v dir=%s migrate=%v", c.JWTSecret != nil, c.DataDir, c.MigrateOnStart)
+	}
+	if c.DatabaseURL != "postgres://kolikaja@/kolikaja?host=%2Frun%2Fpostgresql&port=5432&sslmode=disable" {
+		t.Errorf("dsn = %s", c.DatabaseURL)
+	}
+	pc, err := pgx.ParseConfig(c.DatabaseURL)
+	if err != nil || pc.Host != "/run/postgresql" || pc.User != "kolikaja" || pc.Database != "kolikaja" || pc.Password != "" || pc.TLSConfig != nil {
+		t.Fatalf("pgx reads the socket DSN wrongly: %+v %v", pc, err)
+	}
+	// Plain http on localhost in production: a warning at most, never a failure.
+	var defaultWarned bool
+	for _, w := range c.Warnings() {
+		if strings.Contains(w, "plain http:") {
+			t.Errorf("localhost must not warn about plain http: %s", w)
+		}
+		defaultWarned = defaultWarned || strings.Contains(w, "PUBLIC_BASE_URL is not set")
+	}
+	if !c.PublicBaseURLDefault || !defaultWarned {
+		t.Errorf("production with the default PUBLIC_BASE_URL must warn: %v", c.Warnings())
+	}
+}
+
+func TestDefaultPublicBaseURLWarning(t *testing.T) {
+	for _, tc := range []struct {
+		env  map[string]string
+		want bool
+	}{
+		{map[string]string{}, true},
+		{map[string]string{"KOLIKAJA_ENV": "development"}, false},
+		{map[string]string{"PUBLIC_BASE_URL": "https://menza.example.org"}, false},
+	} {
+		c, err := Load(env(tc.env), files(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got bool
+		for _, w := range c.Warnings() {
+			got = got || strings.Contains(w, "PUBLIC_BASE_URL is not set")
+		}
+		if got != tc.want {
+			t.Errorf("%v: warning=%v, want %v (%v)", tc.env, got, tc.want, c.Warnings())
+		}
+	}
+}
+
+func TestDatabaseSettings(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		env     map[string]string
+		want    string
+		failure string
+	}{
+		{name: "socket with a password", env: map[string]string{"DB_HOST": "/var/run/postgresql", "DB_PASSWORD": "pw"},
+			want: "postgres://kolikaja:pw@/kolikaja?host=%2Fvar%2Frun%2Fpostgresql&port=5432&sslmode=disable"},
+		{name: "TCP host needs a password", env: map[string]string{"DB_HOST": "postgres"}, failure: "DB_PASSWORD"},
+		{name: "TCP host", env: map[string]string{"DB_HOST": "db", "DB_USER": "u", "DB_NAME": "n", "DB_PASSWORD": "pw"}, //nolint:gosec // #nosec G101 -- fake test DSN.
+			want: "postgres://u:pw@db:5432/n?sslmode=prefer"},
+		{name: "DATABASE_URL wins", env: map[string]string{"DATABASE_URL": "postgres://x:y@h/d", "DB_HOST": "ignored"}, want: "postgres://x:y@h/d"}, //nolint:gosec // #nosec G101 -- fake test DSN.
+		{name: "bad port", env: map[string]string{"DB_PORT": "x"}, failure: "DB_PORT"},
+		{name: "bad MIGRATE_ON_START", env: map[string]string{"MIGRATE_ON_START": "maybe"}, failure: "MIGRATE_ON_START"},
+	} {
+		c, err := Load(env(tc.env), files(nil))
+		if tc.failure != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.failure) {
+				t.Errorf("%s: want %s error, got %v", tc.name, tc.failure, err)
+			}
+			continue
+		}
+		if err != nil || c.DatabaseURL != tc.want {
+			t.Errorf("%s: dsn=%s err=%v", tc.name, c.DatabaseURL, err)
+		}
+	}
+	c, err := Load(env(map[string]string{"MIGRATE_ON_START": "false", "DATA_DIR": "/srv/kolikaja"}), files(nil))
+	if err != nil || c.MigrateOnStart || c.DataDir != "/srv/kolikaja" {
+		t.Errorf("overrides ignored: %+v %v", c, err)
 	}
 }
 

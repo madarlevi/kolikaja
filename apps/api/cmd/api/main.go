@@ -23,6 +23,8 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/config"
 	httpapi "github.com/madarlevi/kolikaja/apps/api/internal/http"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/db"
+	"github.com/madarlevi/kolikaja/apps/api/internal/platform/migrator"
+	"github.com/madarlevi/kolikaja/apps/api/internal/platform/secretfile"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -59,6 +61,24 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Without JWT_SECRET the key lives in the data directory: generated on the first start,
+	// reused afterwards (docs/DECISIONS.md T-65). The value is never logged.
+	if cfg.JWTSecret == nil {
+		secret, created, err := secretfile.LoadOrCreate(cfg.DataDir, "jwt_secret", 48)
+		if err != nil {
+			return fmt.Errorf("JWT signing key: %w (set JWT_SECRET or make DATA_DIR writable)", err)
+		}
+		cfg.JWTSecret = secret
+		if created {
+			logger.Info("generated a new JWT signing key", "data_dir", cfg.DataDir)
+		}
+	}
+	if cfg.MigrateOnStart {
+		if err := migrator.Up(ctx, cfg.DatabaseURL, logger); err != nil {
+			return fmt.Errorf("database migrations: %w", err)
+		}
+	}
 
 	pool, err := connect(ctx, cfg, logger)
 	if err != nil {

@@ -7,7 +7,7 @@ Generated from `docs/api/openapi.yaml` by `scripts/check-authz-matrix.sh --write
 or the file is out of date. To change a row, change the contract (security, `x-required-role`,
 `x-api-key-scopes`) or the scoping rules in `apps/api/internal/authzmatrix`, then regenerate.
 
-Operations: **113** · dormitory-scoped: **71** · authorization tests implemented: **44** · planned: **61**
+Operations: **114** · dormitory-scoped: **71** · authorization tests implemented: **44** · planned: **61**
 
 Columns
 - **Authentication**: accepted credentials. `+ CSRF` means the `X-CSRF-Token` header is required with the cookie.
@@ -29,6 +29,7 @@ Columns
 | `getInstanceMeta` | `GET /meta` | public | – | – | no | n/a | n/a (public) |
 | `getLiveness` | `GET /healthz` | public | – | – | no | n/a | n/a (public) |
 | `getReadiness` | `GET /readyz` | public | – | – | no | n/a | n/a (public) |
+| `completeSetup` | `POST /auth/setup` | public | – | – | no | n/a | n/a (public) |
 | `register` | `POST /auth/register` | public | – | – | no | n/a | n/a (public) |
 | `loginWeb` | `POST /auth/web/login` | public | – | – | no | n/a | n/a (public) |
 | `refreshWeb` | `POST /auth/web/refresh` | refresh cookie + CSRF | – | – | no | n/a | `TestAuthz_RefreshWeb` |

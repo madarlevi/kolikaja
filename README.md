@@ -38,88 +38,111 @@ at the same address. The mobile apps live in separate repositories:
 > announcements, notifications and the iOS app come in later versions. Other operations in the
 > [API contract](docs/api/openapi.yaml) answer `404` until they are implemented.
 
-## Quick start (Docker)
+## Install (Docker)
 
 You need Docker with the Compose plugin (Docker Desktop on Windows and macOS, or Docker
-Engine with `docker compose` on Linux).
+Engine with `docker compose` on Linux). GitHub builds the image (`ghcr.io/madarlevi/kolikaja`,
+for `linux/amd64` and `linux/arm64`, e.g. a Raspberry Pi 4/5), so there is nothing to build.
 
-You only need [`docker-compose.yml`](docker-compose.yml). GitHub Actions builds the image
-(`ghcr.io/madarlevi/kolikaja`, for `linux/amd64` and `linux/arm64`), and Compose pulls it:
+1. Create a folder, for example `kolikaja`.
+2. In it, create a file called `docker-compose.yml`.
+3. Paste this into it:
 
-```sh
-mkdir kolikaja && cd kolikaja
-curl -fsSLO https://raw.githubusercontent.com/madarlevi/kolikaja/main/docker-compose.yml
-docker compose up -d
-```
+   ```yaml
+   services:
+     kolikaja:
+       image: ghcr.io/madarlevi/kolikaja:latest
+       container_name: kolikaja
+       environment:
+         - TZ=Europe/Budapest
+         # - PUBLIC_BASE_URL=https://kolikaja.example.org  #optional: the public https address behind a reverse proxy
+       volumes:
+         - kolikaja-data:/data
+         - kolikaja-db-socket:/run/postgresql
+       ports:
+         - 8080:8080
+       depends_on:
+         kolikaja-db:
+           condition: service_healthy
+       restart: unless-stopped
 
-`KOLIKAJA_VERSION` chooses the image: `latest` (default, the newest release), a release such
-as `0.2.0`, or `edge` (the newest state of `main`), e.g. `KOLIKAJA_VERSION=edge docker compose up -d`.
-To build the image yourself from a clone of this repository (development or a modified version):
-`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
-If you modify the code and let users reach it over a network, AGPL section 13 requires you to
-offer them your modified source: set `SOURCE_CODE_URL` in `.env` (or the environment) to a URL
-where that source is available. Unmodified builds can keep the default.
+     kolikaja-db:
+       image: postgres:17-alpine
+       container_name: kolikaja-db
+       environment:
+         - POSTGRES_USER=kolikaja
+         - POSTGRES_HOST_AUTH_METHOD=trust
+       command: postgres -c listen_addresses=
+       network_mode: none
+       volumes:
+         - kolikaja-db:/var/lib/postgresql/data
+         - kolikaja-db-socket:/var/run/postgresql
+       healthcheck:
+         test: ["CMD", "pg_isready", "-U", "kolikaja"]
+         interval: 5s
+         timeout: 5s
+         retries: 30
+       restart: unless-stopped
 
-You don't need a `.env` file and there are no default passwords. On the first start the
-`secrets-init` job generates a random database password and a random JWT signing key into the
-`db-secrets` and `app-secrets` Docker volumes. Every installation gets its own values, they are
-never printed, and later starts reuse them.
-
-Open **http://localhost:8080** in a browser: that is the web app. The same port serves the API
-under `/api/v1` for the mobile apps and integrations. Nothing else is published.
-
-The server listens on `127.0.0.1:8080`, so only this computer (and the Android emulator) can
-reach it. To use it from a phone or another computer on the same Wi-Fi, start it with
-`HTTP_BIND=0.0.0.0 docker compose up -d` and open `http://<your computer's LAN IP>:8080`
-(see [Testing with the Android app](#testing-with-the-android-app)).
-
-Check that it is running:
-
-```sh
-curl http://localhost:8080/readyz      # {"status":"ok","checks":{"database":"ok"}}
-curl http://localhost:8080/api/v1/meta # instance information
-```
-
-The stack has four services: `secrets-init` (one-shot), `postgres` (PostgreSQL 17, not
-reachable from outside), `migrate` (one-shot, applies the database migrations) and `api`
-(the web app and the API, port 8080).
-
-### First user, administrator and demo data
-
-1. Open http://localhost:8080 and register an account (**Regisztráció**). Passwords need at
-   least 12 characters. The Android app works as well.
-
-2. Make that account a global administrator, so it can create dormitories:
-
-   ```sh
-   docker compose exec api /app/admin promote --email you@example.com
+   volumes:
+     kolikaja-data:
+     kolikaja-db:
+     kolikaja-db-socket:
    ```
 
-3. For testing, create the public demo dormitory **Demó Kollégium** with lunch menus for this
-   week and next week. The given account becomes its administrator:
+   (The same file is [`docker-compose.yml`](docker-compose.yml) in this repository.)
+4. Run `docker compose up -d` in that folder.
+5. Open **http://&lt;this computer's address&gt;:8080** (on the same computer: http://localhost:8080)
+   and create the **administrator account**. Done.
 
-   ```sh
-   docker compose exec api /app/admin demo-data --owner-email you@example.com
-   ```
+Then create your dormitory in the web app (**Kollégiumok → Új kollégium**) and invite people.
+The same port serves the API under `/api/v1` for the Android and iOS apps and for the
+dormitory's menu software; use the same address there.
 
-   Other accounts can find the demo dormitory in the dormitory search and join it. The
-   demo menus are fictional and carry no allergen data. The demo data is never created
-   automatically, and running the command again only adds missing menus.
+**Why there is no password in the file:** the database container has no network at all
+(`network_mode: none`) and PostgreSQL listens on no port (`listen_addresses=` is empty), so nobody
+can connect to it over the network. Only the `kolikaja`
+container (through the socket in the shared `kolikaja-db-socket` volume) and people with Docker
+access on this host can reach it. The key that signs logins is generated on the first start into the
+`kolikaja-data` volume. All data stays in the three Docker volumes.
 
-4. Or create your own dormitory in the web app (**Kollégiumok → Új kollégium**). As its
-   administrator you find everything under **Kezelés** (Manage):
+**First start and security:** until the administrator account exists, whoever opens the web app
+first can create it, and registration is closed. Create the account right after the first start,
+before you share the address. Open it by the IP address (or `localhost`) for this step; a public
+domain name only works once it is set as `PUBLIC_BASE_URL`. Port 8080 is reachable from your network. Do not start it on a host
+that the internet can reach before the administrator account exists; on such a host publish the
+port as `- 127.0.0.1:8080:8080` until then. For access from the internet see
+[Running a server for real users](#running-a-server-for-real-users).
 
-   | Tab | What you can do |
-   |---|---|
-   | Heti menü (weekly menu) | Add, correct, publish or unpublish menus and meals, day by day |
-   | Kategóriák (categories) | Meal groups such as Leves, A menü, Desszert, and their order |
-   | Tagok (members) | Search members, change roles (member, moderator, administrator), mark trusted reviewers, remove members |
-   | Meghívók (invitations) | Create invitation codes (`XXXX-XXXX-XXXX-XXXX`, shown once) with expiry and use limit; revoke them |
-   | API-kulcsok (API keys) | Keys for the dormitory's menu application (see below) |
-   | Beállítások (settings) | Name, description, visibility, joining, time zone, rating period; delete the dormitory |
+Check that it is running: `curl http://localhost:8080/readyz` returns
+`{"status":"ok","checks":{"database":"ok"}}`.
 
-   Moderators see the menu, category and member tabs. Members never see the admin area, and
-   the server enforces every rule again.
+### Demo data, more administrators
+
+For testing, create the public demo dormitory **Demó Kollégium** with lunch menus for this week
+and next week (the given account becomes its administrator):
+
+```sh
+docker compose exec kolikaja /app/admin demo-data --owner-email you@example.com
+```
+
+The demo menus are fictional and carry no allergen data. Running the command again only adds
+missing menus. To give another registered account global administrator rights:
+`docker compose exec kolikaja /app/admin promote --email someone@example.com`.
+
+As a dormitory administrator you find everything under **Kezelés** (Manage):
+
+| Tab | What you can do |
+|---|---|
+| Heti menü (weekly menu) | Add, correct, publish or unpublish menus and meals, day by day |
+| Kategóriák (categories) | Meal groups such as Leves, A menü, Desszert, and their order |
+| Tagok (members) | Search members, change roles (member, moderator, administrator), mark trusted reviewers, remove members |
+| Meghívók (invitations) | Create invitation codes (`XXXX-XXXX-XXXX-XXXX`, shown once) with expiry and use limit; revoke them |
+| API-kulcsok (API keys) | Keys for the dormitory's menu application (see below) |
+| Beállítások (settings) | Name, description, visibility, joining, time zone, rating period; delete the dormitory |
+
+Moderators see the menu, category and member tabs. Members never see the admin area, and
+the server enforces every rule again.
 
 ### Sending menus from a menu application
 
@@ -138,11 +161,10 @@ limits and examples (curl, Python) are in **[docs/integration/menu-api.md](docs/
 2. Install it on the phone. Copy the APK to the device and open it, and allow installing from
    this source when Android asks. Or use `adb install app-debug.apk`.
 3. On the first screen enter the server address:
+   - Phone on the same Wi-Fi: `http://<the server's LAN IP>:8080` (for example
+     `http://192.168.1.20:8080`). Allow incoming connections on port 8080 in the server's
+     firewall if it has one. The test setup uses plain HTTP, so do this on a network you trust.
    - Android emulator on the same computer: `http://10.0.2.2:8080`
-   - Phone on the same Wi-Fi: start the stack with `HTTP_BIND=0.0.0.0 docker compose up -d`
-     (or put `HTTP_BIND=0.0.0.0` into `.env`), then use `http://<your computer's LAN IP>:8080`
-     (for example `http://192.168.1.20:8080`). Allow incoming connections on port 8080 in the
-     computer's firewall. Do this only on a network you trust: the test setup uses plain HTTP.
 4. Register or log in, join a dormitory (for example the demo dormitory) and rate today's
    meals.
 
@@ -151,47 +173,50 @@ network. Release builds will require `https://`.
 
 ## Configuration
 
-Every setting is optional. To change one, copy [`deploy/env.example`](deploy/env.example) to
-`.env` next to `docker-compose.yml`, edit it and run `docker compose up -d` again. The most useful
-settings:
+Nothing needs to be configured. To change a setting, add it under `environment:` of the
+`kolikaja` service and run `docker compose up -d` again. Useful settings (the full list is in
+[`deploy/env.example`](deploy/env.example)):
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HTTP_BIND` | `127.0.0.1` | Host address the port is published on; `0.0.0.0` for the local network |
-| `HTTP_PORT` | `8080` | Host port of the web app and the API |
-| `PUBLIC_BASE_URL` | `http://localhost:8080` | Public address of the instance (JWT issuer and audience, allowed web origin); `https://` enables HSTS and `Secure` cookies |
-| `AUTH_COOKIE_SECURE` | from `PUBLIC_BASE_URL` | Force `true` or `false` for the web session cookies (`Secure`, `__Host-` names) |
+| `PUBLIC_BASE_URL` | `http://localhost:8080` | Public address of the instance; set it to your `https://` address behind a reverse proxy (enables HSTS and `Secure` cookies). LAN addresses work without it |
 | `INSTANCE_NAME` | `KoliKaja` | Name shown in the apps |
 | `DORMITORY_CREATION` | `global_admins` | `all_users` lets every user create dormitories |
 | `TRUSTED_PROXIES` | empty | CIDR ranges of reverse proxies whose `X-Forwarded-For` header is trusted |
+| `PRIVACY_POLICY_URL`, `TERMS_URL`, `TRADEMARKS_URL`, `OPERATOR_CONTACT` | empty | Your legal links and contact, shown in the apps |
 | `SOURCE_CODE_URL` | this repository | Where users can get the source code. Change it if you run a modified version (AGPL-3.0) |
 
-Never put secrets into `.env`. The generated secrets live in the `db-secrets` and `app-secrets`
-volumes.
+To use another host port, change the left side of the port mapping, for example `- 8090:8080`.
+To pin a version instead of following the newest release, change the image tag, for example
+`ghcr.io/madarlevi/kolikaja:0.3.0` (`edge` follows the newest state of `main`).
 
 ## Running a server for real users
 
-This preview is meant for testing. Before you let real users in:
+This preview is meant for testing. Before you let real users in from the internet:
 
 - **Use HTTPS.** Put a TLS reverse proxy (for example Caddy or nginx) in front of port 8080, set
   `PUBLIC_BASE_URL=https://kolikaja.example.org` (your address) and `TRUSTED_PROXIES` to the
-  proxy's address range, and keep `HTTP_BIND=127.0.0.1`. Ports published by Docker bypass host
-  firewalls such as ufw, so never publish port 8080 on a public interface.
+  proxy's address range. Publish the port only to the proxy, for example `- 127.0.0.1:8080:8080`
+  when the proxy runs on the same machine: ports published by Docker bypass host firewalls such
+  as ufw.
 - **Back up** the database regularly:
 
   ```sh
-  docker compose exec -T postgres pg_dump -U kolikaja -Fc kolikaja > kolikaja-$(date +%F).dump
+  docker compose exec -T kolikaja-db pg_dump -U kolikaja -Fc kolikaja > kolikaja-$(date +%F).dump
   ```
 
-  Keep the `db-secrets` volume as well (`docker volume ls`): it holds the database password
-  that matches the restored data.
-- **Updates:** `docker compose pull && docker compose up -d` (with a clone and your own build:
-  `git pull` and the `docker-compose.build.yml` command above). Migrations run automatically.
-  Pin a release with `KOLIKAJA_VERSION=0.2.0` in `.env` to update only when you choose.
-- Logs: `docker compose logs -f api`. The API is designed not to log passwords, tokens or other
-  secrets.
-- Stop: `docker compose down`. `docker compose down -v` **deletes all data and the generated
-  secrets**.
+  Keep the `kolikaja-data` volume as well (`docker volume ls`): it holds the login signing key.
+- **Updates:** `docker compose pull && docker compose up -d`. Database migrations run
+  automatically when the new version starts.
+- Logs: `docker compose logs -f kolikaja`. The API is designed not to log passwords, tokens or
+  other secrets.
+- Stop: `docker compose down`. `docker compose down -v` **deletes all data**.
+
+To build the image yourself from a clone of this repository (development or a modified version):
+`docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`.
+If you modify the code and let users reach it over a network, AGPL section 13 requires you to
+offer them your modified source: set `SOURCE_CODE_URL` (under `environment:`) to a URL where that
+source is available. Unmodified builds can keep the default.
 
 Before opening an instance to other people, also review the data protection duties that apply
 to you as its operator, and fill in the legal links (`PRIVACY_POLICY_URL`, `TERMS_URL`,

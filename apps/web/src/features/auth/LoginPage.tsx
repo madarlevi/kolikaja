@@ -31,6 +31,11 @@ export function LoginPage() {
           {t("auth.register.done")}
         </p>
       )}
+      {params.get("setup") && (
+        <p role="status" className="mb-4 rounded-control bg-raised p-3 text-sm">
+          {t("auth.setup.done")}
+        </p>
+      )}
       <form onSubmit={submit} className="flex flex-col gap-4">
         <TextField label={t("auth.email")} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
         <TextField

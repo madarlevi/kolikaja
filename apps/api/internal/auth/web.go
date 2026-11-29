@@ -116,6 +116,15 @@ func (c WebConfig) sameOrigin(r *http.Request) bool {
 	return strings.EqualFold(o.Host, r.Host)
 }
 
+// publicHost is the host of PUBLIC_BASE_URL ("" when it cannot be parsed).
+func (c WebConfig) publicHost() string {
+	u, err := url.Parse(c.PublicBaseURL)
+	if err != nil {
+		return ""
+	}
+	return u.Host
+}
+
 func (c WebConfig) setCookie(w http.ResponseWriter, name, value, path string, expires time.Time, httpOnly bool, sameSite http.SameSite) {
 	// Secure is on whenever PUBLIC_BASE_URL is HTTPS (or AUTH_COOKIE_SECURE=true); plain-HTTP
 	// LAN installs cannot use it because browsers drop Secure cookies there (docs/DECISIONS.md T-55).

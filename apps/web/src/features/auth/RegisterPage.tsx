@@ -7,6 +7,7 @@ import { Button, TextField } from "@/components/ui/controls";
 import { PageTitle } from "@/components/ui/page";
 import { useErrorMessage } from "@/components/ui/states";
 import type { AppLocale } from "@/i18n";
+import { ApiError } from "@/api/client";
 import { isFormLevel, useFieldErrors } from "@/lib/useFieldErrors";
 import { AuthCard } from "./AuthCard";
 import { useLogin, useMeta, useRegister } from "./queries";
@@ -76,6 +77,13 @@ export function RegisterPage() {
         {isFormLevel(register.error, ["display_name", "email", "password"]) && (
           <p role="alert" className="text-sm text-danger">
             {message(register.error)}
+          </p>
+        )}
+        {register.error instanceof ApiError && register.error.code === "setup_required" && (
+          <p role="alert" className="text-sm text-danger">
+            <Link to="/setup" className="font-semibold underline">
+              {t("auth.setupLink")}
+            </Link>
           </p>
         )}
         <p className="text-xs text-muted">{t("auth.register.notice")}</p>

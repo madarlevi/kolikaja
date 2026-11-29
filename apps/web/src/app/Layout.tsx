@@ -9,7 +9,7 @@ import type { Schemas } from "@/api/client";
 import { Button } from "@/components/ui/controls";
 import { PageTitle } from "@/components/ui/page";
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from "@/components/ui/states";
-import { useMe } from "@/features/auth/queries";
+import { useMe, useMeta } from "@/features/auth/queries";
 import { atLeast, useMyDormitories } from "@/features/dormitories/queries";
 import { cn } from "@/lib/cn";
 import { readPref, writePref } from "@/lib/storage";
@@ -22,9 +22,25 @@ export function Shell() {
         {t("nav.skip")}
       </a>
       <OfflineBanner />
-      <Outlet />
+      <SetupGate />
     </div>
   );
+}
+
+/** While the first-run setup is open every route leads to /setup (and /setup alone is reachable). */
+function SetupGate() {
+  const meta = useMeta();
+  const { pathname } = useLocation();
+  if (meta.isPending) return <FullPageLoading />;
+  if (meta.isError) {
+    return (
+      <main id="main" className="mx-auto w-full max-w-xl p-4">
+        <ErrorState error={meta.error} onRetry={() => void meta.refetch()} />
+      </main>
+    );
+  }
+  if (meta.data.setup_required && pathname !== "/setup") return <Navigate to="/setup" replace />;
+  return <Outlet />;
 }
 
 export function RequireAuth() {

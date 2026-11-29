@@ -1,144 +1,48 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 madarlevi
 #
-# KoliKaja – one-command start: put this file in an empty folder and run
-#
+# KoliKaja: put this file into an empty folder as docker-compose.yml and run
 #   docker compose up -d
-#
-# Compose pulls the image that GitHub Actions builds from this repository
-# (ghcr.io/madarlevi/kolikaja, linux/amd64 and linux/arm64). KOLIKAJA_VERSION picks the tag:
-# "latest" (default, the newest release), a release such as "0.2.0", or "edge" (the main
-# branch). Update: docker compose pull && docker compose up -d.
-# To build the image from a clone of this repository instead:
-#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-#
-# No .env file is needed. On the first start the "secrets-init" job generates a random
-# database password ("db-secrets" volume) and JWT key ("app-secrets" volume): unique per
-# installation, never printed, kept on later starts. Optional, non-secret settings can be put
-# into a .env file; see deploy/env.example. The web app and the API share one port:
-# http://127.0.0.1:8080 (web app at /, API at /api/v1). HTTP_BIND=0.0.0.0 makes it reachable
-# from the local network (phone testing).
-# For a public server put a TLS reverse proxy in front of it (docs/ARCHITECTURE.md §13).
-name: kolikaja
-
-x-api-image: &api-image
-  image: ghcr.io/madarlevi/kolikaja:${KOLIKAJA_VERSION:-latest}
-
-x-hardening: &hardening
-  read_only: true
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
-
-x-db-env: &db-env
-  DB_HOST: postgres
-  DB_PORT: "5432"
-  DB_USER: kolikaja
-  DB_NAME: kolikaja
-  DB_SSLMODE: disable # traffic stays on the internal "backend" network
-  DB_PASSWORD_FILE: /run/kolikaja-secrets/db/postgres_password
-
+# Then open http://<this computer's address>:8080 and create the administrator account.
+# Update: docker compose pull && docker compose up -d
 services:
-  # One-shot: generates missing secrets (root only to set file ownership; no network).
-  secrets-init:
-    <<: [*api-image, *hardening]
-    user: "0:0"
-    cap_add: [CHOWN]
-    command: ["/app/admin", "init-secrets", "--dir", "/run/kolikaja-secrets"]
+  kolikaja:
+    image: ghcr.io/madarlevi/kolikaja:latest
+    container_name: kolikaja
+    environment:
+      - TZ=Europe/Budapest
+      # - PUBLIC_BASE_URL=https://kolikaja.example.org  #optional: the public https address behind a reverse proxy
+    volumes:
+      - kolikaja-data:/data
+      - kolikaja-db-socket:/run/postgresql
+    ports:
+      - 8080:8080
+    depends_on:
+      kolikaja-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kolikaja-db:
+    image: postgres:17-alpine
+    container_name: kolikaja-db
+    environment:
+      - POSTGRES_USER=kolikaja
+      # No password needed: the database has no network at all (network_mode: none, no TCP
+      # listener); only the kolikaja container reaches it through the shared socket volume (T-66).
+      - POSTGRES_HOST_AUTH_METHOD=trust
+    command: postgres -c listen_addresses=
     network_mode: none
     volumes:
-      - db-secrets:/run/kolikaja-secrets/db
-      - app-secrets:/run/kolikaja-secrets/app
+      - kolikaja-db:/var/lib/postgresql/data
+      - kolikaja-db-socket:/var/run/postgresql
     healthcheck:
-      disable: true
-    restart: "no"
-
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    depends_on:
-      secrets-init:
-        condition: service_completed_successfully
-    environment:
-      POSTGRES_USER: kolikaja
-      POSTGRES_DB: kolikaja
-      POSTGRES_PASSWORD_FILE: /run/kolikaja-secrets/db/postgres_password
-      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - db-secrets:/run/kolikaja-secrets/db:ro
-    networks: [backend]
-    security_opt: ["no-new-privileges:true"]
-    # The entrypoint starts as root to prepare the data directory, then drops to uid 70.
-    cap_drop: [ALL]
-    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETUID, SETGID]
-    shm_size: 128mb
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "kolikaja", "-d", "kolikaja"]
+      test: ["CMD", "pg_isready", "-U", "kolikaja"]
       interval: 5s
       timeout: 5s
       retries: 30
-      start_period: 10s
-
-  # One-shot: applies the database migrations embedded in the API image.
-  migrate:
-    <<: [*api-image, *hardening]
-    command: ["/app/migrate", "up"]
-    environment:
-      <<: *db-env
-    depends_on:
-      postgres:
-        condition: service_healthy
-    volumes:
-      - db-secrets:/run/kolikaja-secrets/db:ro
-    networks: [backend]
-    healthcheck:
-      disable: true
-    restart: "no"
-
-  api:
-    <<: [*api-image, *hardening]
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
-      migrate:
-        condition: service_completed_successfully
-    environment:
-      <<: *db-env
-      KOLIKAJA_ENV: ${KOLIKAJA_ENV:-production}
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
-      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-}
-      JWT_SECRET_FILE: /run/kolikaja-secrets/app/jwt_secret
-      DORMITORY_CREATION: ${DORMITORY_CREATION:-global_admins}
-      INSTANCE_NAME: ${INSTANCE_NAME:-KoliKaja}
-      SOURCE_CODE_URL: ${SOURCE_CODE_URL:-https://github.com/madarlevi/kolikaja}
-      PRIVACY_POLICY_URL: ${PRIVACY_POLICY_URL:-}
-      TERMS_URL: ${TERMS_URL:-}
-      TRADEMARKS_URL: ${TRADEMARKS_URL:-}
-      OPERATOR_CONTACT: ${OPERATOR_CONTACT:-}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-      LOG_LEVEL: ${LOG_LEVEL:-info}
-    ports:
-      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
-    volumes:
-      - db-secrets:/run/kolikaja-secrets/db:ro
-      - app-secrets:/run/kolikaja-secrets/app:ro
-    tmpfs:
-      - /tmp
-    networks: [backend, edge]
-    healthcheck:
-      test: ["CMD", "/app/api", "healthcheck"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 20s
-
-networks:
-  backend:
-    internal: true
-  edge: {}
 
 volumes:
-  pgdata:
-  db-secrets:
-  app-secrets:
+  kolikaja-data:
+  kolikaja-db:
+  kolikaja-db-socket:
