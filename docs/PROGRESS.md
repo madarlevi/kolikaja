@@ -349,7 +349,7 @@ Maintainer request: GitHub builds the container image, and an installation needs
   `:sha-9c838b8` with `linux/amd64`, `linux/arm64` and attestation manifests; the package is public (anonymous
   pull token and manifest fetch: HTTP 200). OCI annotations still carried GitHub's `AGPL-3.0`; fixed to
   `AGPL-3.0-only` (manifest and index level) in the follow-up.
-- [ ] `:latest` (the `docker-compose.yml` default) exists after the next release tag; until then `KOLIKAJA_VERSION=edge`.
+- [x] `:latest` exists since release v0.3.0 (session 6).
 
 ## Session 6 – one-file install and first-run setup (2026-11-29)
 Maintainer request: installing should look like Jellyfin – create a folder, create `docker-compose.yml`, paste the
@@ -368,8 +368,16 @@ localhost. Branch `feat/easy-install`. Decisions T-65, T-66; contract 0.3.0.
 - [x] Local checks (2026-11-29): gofmt, go vet, go test, golangci-lint 0, gosec 0; database tests (5 packages incl.
   `tests/firstrun`: concurrent setups, shared rate limit); Redocly; matrix 114/114; web lint, typecheck, 33/33
   tests, build; real start of the built API on an empty database without any setting (migrations, key generation,
-  setup, LAN login, key reused on restart); re-run after the review fixes: all pass (web 33/33). Docker image and
-  Compose: CI (run URL to be added).
+  setup, LAN login, key reused on restart); re-run after the review fixes: all pass (web 33/33).
+- [x] CI on PR #8, all 15 checks: https://github.com/madarlevi/kolikaja/actions/runs/46261549442 – the pasted
+  compose file (built image) starts with no settings, `setup_required` true, setup through the smoke test, port on
+  all interfaces, database with `network_mode: none` and no TCP listener, key file `65532 600`, token valid and
+  data kept after a restart, ZAP baseline. Fixed on the way: the restart check ran after the payload harness (which
+  calls logout and other writes with the smoke token) and now runs before it; a private IP example in a message
+  tripped ZAP rule 2 and now reads `192.168.x.y`.
+- [x] Release **v0.3.0** (maintainer approved, 2026-11-29): https://github.com/madarlevi/kolikaja/actions/runs/46261978784
+  – pre-release with `openapi-v0.3.0.yaml` + SHA-256; image `ghcr.io/madarlevi/kolikaja` `:0.3.0`, `:0.3`, `:latest`
+  (amd64 + arm64), anonymous pull verified (HTTP 200), so the README install works as written.
 - [x] `legal-auditor`: 2 README wording fixes applied (no absolute "nobody can connect" claim; warning not to start an
   internet-facing host before setup). `security-reviewer`: no high or critical findings; all fixed or recorded:
 
