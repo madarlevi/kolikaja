@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 madarlevi
+#
+# Reviewed gitleaks false positives (fingerprint: commit:file:rule:line). Published history is
+# never rewritten (CLAUDE.md), so findings in old commits are listed here once checked.
+# - docs/ARCHITECTURE.md:228 quoted the fixed label of the CSRF key derivation, not a secret.
+# - docs/integration/menu-api.md:58 showed a made-up, truncated example key.
+# Both lines were reworded in the following commit.
+73edd7e775309c6f9a8758644043f98cfca036f2:docs/ARCHITECTURE.md:generic-api-key:228
+73edd7e775309c6f9a8758644043f98cfca036f2:docs/integration/menu-api.md:generic-api-key:58

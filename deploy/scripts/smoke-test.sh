@@ -94,13 +94,17 @@ key="$(curl -fsS "${auth[@]}" -H 'Content-Type: application/json' \
   --data '{"name":"smoke test","scopes":["menus:write"],"expires_in_days":1}' "$api/dormitories/$dorm/api-keys" | jq -r '.key')"
 if [ -z "$key" ] || [ "$key" = null ]; then fail "API key"; fi
 day="$(date -u -d '+20 days' +%F 2>/dev/null || date -u -v+20d +%F)"
-import='{"menus":[{"menu_date":"'"$day"'","meals":[{"name":"Smoke lecsó","category":"Főétel","allergens":[]}]}]}'
+# The script also runs again on a restarted stack (CI), where the menu of that day exists: the
+# first import creates or updates it but must add this run's meal; the repeat changes nothing new.
+dish="Smoke lecsó $(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
+import='{"menus":[{"menu_date":"'"$day"'","meals":[{"name":"'"$dish"'","category":"Főétel","allergens":[]}]}]}'
 curl -fsS -H "X-API-Key: $key" -H 'Content-Type: application/json' --data "$import" "$api/dormitories/$dorm/menus/import" |
-  jq -e '.data[0].outcome == "created" and .data[0].meals_created == 1' >/dev/null || fail "import"
+  jq -e '.data[0].meals_created == 1' >/dev/null || fail "import"
 curl -fsS -H "X-API-Key: $key" -H 'Content-Type: application/json' --data "$import" "$api/dormitories/$dorm/menus/import" |
-  jq -e '.data[0].outcome == "updated" and .data[0].meals_updated == 1' >/dev/null || fail "import is not idempotent"
+  jq -e '.data[0].outcome == "updated" and .data[0].meals_updated == 1 and .data[0].meals_created == 0 and .data[0].meals_removed == 0' >/dev/null ||
+  fail "import is not idempotent"
 curl -fsS "${auth[@]}" "$api/dormitories/$dorm/menus/week?date=$day" |
-  jq -e '[.days[].menus[].meals[].name] | index("Smoke lecsó") != null' >/dev/null || fail "imported menu not visible"
+  jq -e --arg d "$dish" '[.days[].menus[].meals[].name] | index($d) != null' >/dev/null || fail "imported menu not visible"
 code="$(curl -sS -o /dev/null -w '%{http_code}' -H "X-API-Key: $key" "$api/me")"
 [ "$code" = 403 ] || fail "API key on a user-only endpoint returned $code"
 
