@@ -336,17 +336,20 @@ ignore rules for local database files; image items marked "not verified" until C
 ## Session 5 – published container images (2026-11-29)
 Maintainer request: GitHub builds the container image, and an installation needs only `docker-compose.yml` and
 `docker compose up -d`. Branch `feat/ghcr-images`. Decision T-64.
-- [!] `.github/workflows/images.yml`: multi-platform image (`linux/amd64`, `linux/arm64`, cross-compiled) pushed
+- [x] `.github/workflows/images.yml`: multi-platform image (`linux/amd64`, `linux/arm64`, cross-compiled) pushed
   to `ghcr.io/madarlevi/kolikaja` with `GITHUB_TOKEN`; `:edge` + `:sha-<commit>` on every push to `main`, called by
   `release.yml` for `:X.Y.Z`, `:X.Y`, `:latest`; SBOM and provenance attestations.
-- [!] `docker-compose.yml` pulls `ghcr.io/madarlevi/kolikaja:${KOLIKAJA_VERSION:-latest}` (no `build:`);
+- [x] `docker-compose.yml` pulls `ghcr.io/madarlevi/kolikaja:${KOLIKAJA_VERSION:-latest}` (no `build:`);
   `docker-compose.build.yml` builds from the repository; CI builds through `COMPOSE_FILE` and checks that the
   standalone file has no build section.
 - [x] README quick start (download one file), updates (`docker compose pull`), `deploy/env.example`
   (`KOLIKAJA_VERSION`), ARCHITECTURE §13, DECISIONS T-64.
-- [ ] First image push and the package visibility on GHCR: verified after the merge (run URL below);
-  `:latest` exists only after the next release tag.
-- Not verified yet: no GitHub Actions run for this branch; the CI run URL and the first image push are added here.
+- [x] CI on PR #6 green (all 15 checks, build override): https://github.com/madarlevi/kolikaja/actions/runs/46257069630
+- [x] First push from `main`: https://github.com/madarlevi/kolikaja/actions/runs/46257421339 published `:edge` and
+  `:sha-9c838b8` with `linux/amd64`, `linux/arm64` and attestation manifests; the package is public (anonymous
+  pull token and manifest fetch: HTTP 200). OCI annotations still carried GitHub's `AGPL-3.0`; fixed to
+  `AGPL-3.0-only` (manifest and index level) in the follow-up.
+- [ ] `:latest` (the `docker-compose.yml` default) exists after the next release tag; until then `KOLIKAJA_VERSION=edge`.
 
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)

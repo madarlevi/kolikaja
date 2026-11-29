@@ -55,6 +55,13 @@ jobs:
             org.opencontainers.image.title=KoliKaja
             org.opencontainers.image.description=Self-hosted dormitory menu and rating platform: web app and API on one port
             org.opencontainers.image.licenses=AGPL-3.0-only
+          # The same overrides for the OCI annotations (registries show these for multi-platform images).
+          annotations: |
+            org.opencontainers.image.title=KoliKaja
+            org.opencontainers.image.description=Self-hosted dormitory menu and rating platform: web app and API on one port
+            org.opencontainers.image.licenses=AGPL-3.0-only
+        env:
+          DOCKER_METADATA_ANNOTATIONS_LEVELS: manifest,index
       - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
