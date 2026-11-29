@@ -225,7 +225,8 @@ sent to (same-origin requests on a LAN address, T-55); a missing `Origin` or the
 (`403 csrf_failed`). Login has no session yet, so `POST /auth/web/login` relies on the `Origin` check plus
 SameSite. JavaScript never sees access or refresh tokens; `loginWeb` and `refreshWeb` return the user and
 session, not tokens. A refresh token issued to a native client is rejected by `refreshWeb` and vice versa.
-The CSRF key is derived from the JWT key (`HMAC(JWT_SECRET, "kolikaja-csrf-v1")`), so no extra secret is needed;
+The CSRF key is derived from the JWT key (HMAC-SHA256 keyed with `JWT_SECRET` over a fixed label), so no extra
+secret is needed;
 tokens signed with the key derived from `JWT_SECRET_PREVIOUS` stay valid during a key rotation. When cookies are
 `Secure`, the Origin = Host branch accepts only `https` origins. Logout through the cookie session requires a
 same-origin `Origin` (otherwise `403` and no cookie is touched) and clears the cookies only after the CSRF check

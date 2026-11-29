@@ -114,6 +114,14 @@ func hashCode(normalized string) []byte {
 
 var errInvitationInvalid = apierror.New(404, apierror.InvitationInvalid, "This invitation code is not valid.")
 
+// Complete queries are constants (compile-time concatenation only, never input).
+const (
+	selectInvitationByID = selectInvitations + ` WHERE i.id = $1 AND i.dormitory_id = $2`
+	selectInvitationPage = selectInvitations + `
+		WHERE i.dormitory_id = $1 AND ($2::timestamptz IS NULL OR (i.created_at, i.id) < ($2::timestamptz, $3::uuid))
+		ORDER BY i.created_at DESC, i.id DESC LIMIT $4`
+)
+
 const selectInvitations = `
 	SELECT i.id, i.label, i.code_hint, i.max_uses, i.use_count, i.expires_at, i.created_at, u.id, u.display_name,
 	       u.deleted_at IS NOT NULL, i.revoked_at
@@ -193,7 +201,7 @@ func (s *Service) CreateInvitation(ctx context.Context, p principal.Principal, i
 	if err != nil {
 		return Invitation{}, "", err
 	}
-	inv, err := s.scanInvitation(s.pool.QueryRow(ctx, selectInvitations+` WHERE i.id = $1 AND i.dormitory_id = $2`, invID, id))
+	inv, err := s.scanInvitation(s.pool.QueryRow(ctx, selectInvitationByID, invID, id))
 	return inv, code, err
 }
 
@@ -217,9 +225,7 @@ func (s *Service) ListInvitations(ctx context.Context, p principal.Principal, id
 		}
 		at, afterID = &c.At, &c.ID
 	}
-	rows, err := s.pool.Query(ctx, selectInvitations+`
-		WHERE i.dormitory_id = $1 AND ($2::timestamptz IS NULL OR (i.created_at, i.id) < ($2::timestamptz, $3::uuid))
-		ORDER BY i.created_at DESC, i.id DESC LIMIT $4`, id, at, afterID, limit+1)
+	rows, err := s.pool.Query(ctx, selectInvitationPage, id, at, afterID, limit+1)
 	if err != nil {
 		return InvitationPage{}, fmt.Errorf("dormitories: invitations: %w", err)
 	}

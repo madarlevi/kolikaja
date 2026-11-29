@@ -394,6 +394,7 @@ func (e *Env) Count(t *testing.T, sql string, args ...any) int {
 
 // ReqCookie is a cookie as a browser sends it: only name and value travel in a request.
 func ReqCookie(name, value string) *http.Cookie {
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 	return &http.Cookie{Name: name, Value: value} // #nosec G124 -- request-side cookie in tests
 }
 

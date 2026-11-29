@@ -16,6 +16,8 @@ import (
 func csrfRequest(t *testing.T, cfg WebConfig, token string) *http.Request {
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/api/v1/me", nil)
 	r.Header.Set("X-CSRF-Token", token)
+	// Request-side cookie: only name and value travel in a request.
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 	r.AddCookie(&http.Cookie{Name: cfg.Cookies.CSRF, Value: token}) // #nosec G124 -- request-side cookie in a test
 	return r
 }

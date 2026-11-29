@@ -41,7 +41,8 @@ USE OR OTHER DEALINGS IN THE SOFTWARE.`;
 
 function authorName(pkg) {
   const a = typeof pkg.author === "string" ? pkg.author : (pkg.author?.name ?? "");
-  return a.replace(/<[^>]*>/g, "").replace(/\([^)]*\)/g, "").trim();
+  // "Name <e-mail> (url)" -> "Name"; the result goes into a plain-text file.
+  return a.split(/[<(]/)[0].trim();
 }
 
 function repository(pkg) {

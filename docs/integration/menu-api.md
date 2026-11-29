@@ -25,7 +25,7 @@ The authoritative contract is [`docs/api/openapi.yaml`](../api/openapi.yaml), op
    variable, secret manager). It looks like this:
 
    ```
-   kk_ab12cd34ef56_3q2-7wEx...   (kk_<12-character id>_<secret>)
+   kk_<12-character id>_<secret>   (shown once; copy it into your secret store)
    ```
 
 The same page shows the import URL with the dormitory ID filled in.
@@ -55,7 +55,7 @@ Rules for keys:
 
 ```
 POST {base}/api/v1/dormitories/{dormitoryId}/menus/import
-X-API-Key: kk_ab12cd34ef56_...
+X-API-Key: <your API key>
 Content-Type: application/json
 ```
 

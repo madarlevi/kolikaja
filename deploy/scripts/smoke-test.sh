@@ -46,8 +46,8 @@ curl -fsS "$base/d/00000000-0000-0000-0000-000000000000/week" | grep -q '<div id
 asset="$(grep -oE '/assets/[A-Za-z0-9_.-]+\.js' <<<"$page" | head -1)"
 [ -n "$asset" ] || fail "no script in index.html"
 curl -fsS -D - -o /dev/null "$base$asset" | grep -qi '^cache-control: public, max-age=31536000, immutable' || fail "asset caching"
-curl -fsS "$base/third-party-licenses.txt" | grep -q 'react@' || fail "third-party licences"
-curl -fsS "$base/LICENSE.txt" | grep -q 'GNU AFFERO GENERAL PUBLIC LICENSE' || fail "LICENSE.txt"
+curl -fsS -o "$tmp/licences.txt" "$base/third-party-licenses.txt" && grep -q 'react@' "$tmp/licences.txt" || fail "third-party licences"
+curl -fsS -o "$tmp/LICENSE.txt" "$base/LICENSE.txt" && grep -q 'GNU AFFERO GENERAL PUBLIC LICENSE' "$tmp/LICENSE.txt" || fail "LICENSE.txt"
 code="$(curl -sS -o "$tmp/404.json" -w '%{http_code}' "$api/does-not-exist")"
 { [ "$code" = 404 ] && jq -e '.error.code == "not_found"' "$tmp/404.json" >/dev/null; } || fail "API 404 must stay JSON"
 

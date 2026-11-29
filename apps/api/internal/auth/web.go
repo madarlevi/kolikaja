@@ -119,6 +119,8 @@ func (c WebConfig) sameOrigin(r *http.Request) bool {
 func (c WebConfig) setCookie(w http.ResponseWriter, name, value, path string, expires time.Time, httpOnly bool, sameSite http.SameSite) {
 	// Secure is on whenever PUBLIC_BASE_URL is HTTPS (or AUTH_COOKIE_SECURE=true); plain-HTTP
 	// LAN installs cannot use it because browsers drop Secure cookies there (docs/DECISIONS.md T-55).
+	// The CSRF cookie must be readable by JavaScript (double submit), so HttpOnly is per cookie.
+	// nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 	http.SetCookie(w, &http.Cookie{ // #nosec G124 -- Secure is configuration-driven, see above
 		Name: name, Value: value, Path: path, Expires: expires,
 		HttpOnly: httpOnly, Secure: c.Cookies.Secure, SameSite: sameSite,
@@ -130,6 +132,7 @@ func (c WebConfig) clearCookies(w http.ResponseWriter) {
 		name, path string
 		httpOnly   bool
 	}{{c.Cookies.Access, "/", true}, {c.Cookies.Refresh, RefreshCookiePath, true}, {c.Cookies.CSRF, "/", false}} {
+		// nosemgrep: go.lang.security.audit.net.cookie-missing-httponly.cookie-missing-httponly, go.lang.security.audit.net.cookie-missing-secure.cookie-missing-secure
 		http.SetCookie(w, &http.Cookie{ // #nosec G124 -- deletion cookie; Secure follows configuration (T-55)
 			Name: ck.name, Value: "", Path: ck.path, MaxAge: -1, HttpOnly: ck.httpOnly, Secure: c.Cookies.Secure, SameSite: http.SameSiteLaxMode})
 	}

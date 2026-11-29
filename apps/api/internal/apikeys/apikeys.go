@@ -237,6 +237,12 @@ func (s *Service) Create(ctx context.Context, p principal.Principal, dormitoryID
 	return created, key, err
 }
 
+// Complete queries are constants (compile-time concatenation only, never input).
+const (
+	selectKeyByID         = selectKeys + ` WHERE k.id = $1 AND k.dormitory_id = $2`
+	selectKeysOfDormitory = selectKeys + ` WHERE k.dormitory_id = $1 ORDER BY k.created_at DESC, k.id DESC`
+)
+
 const selectKeys = `
 	SELECT k.id, k.name, k.key_prefix, k.dormitory_id, k.scopes, k.rate_limit_per_minute, u.id, u.display_name,
 	       u.deleted_at IS NOT NULL, k.created_at, k.expires_at, k.last_used_at, k.use_count, k.revoked_at
@@ -265,7 +271,7 @@ func (s *Service) scan(row pgx.Row) (APIKey, error) {
 }
 
 func (s *Service) get(ctx context.Context, dormitoryID, id uuid.UUID) (APIKey, error) {
-	k, err := s.scan(s.pool.QueryRow(ctx, selectKeys+` WHERE k.id = $1 AND k.dormitory_id = $2`, id, dormitoryID))
+	k, err := s.scan(s.pool.QueryRow(ctx, selectKeyByID, id, dormitoryID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return k, apierror.ErrNotFound
 	}
@@ -277,7 +283,7 @@ func (s *Service) List(ctx context.Context, p principal.Principal, dormitoryID u
 	if _, err := authz.Access(ctx, s.pool, p, dormitoryID, authz.RoleAdmin); err != nil {
 		return nil, err
 	}
-	rows, err := s.pool.Query(ctx, selectKeys+` WHERE k.dormitory_id = $1 ORDER BY k.created_at DESC, k.id DESC`, dormitoryID)
+	rows, err := s.pool.Query(ctx, selectKeysOfDormitory, dormitoryID)
 	if err != nil {
 		return nil, fmt.Errorf("apikeys: list: %w", err)
 	}
