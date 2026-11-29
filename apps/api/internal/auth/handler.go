@@ -59,6 +59,32 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusCreated, user)
 }
 
+// CompleteSetup handles POST /auth/setup (first-run setup, docs/DECISIONS.md T-65).
+func (h *Handler) CompleteSetup(w http.ResponseWriter, r *http.Request) {
+	// Before decoding, validation and hashing: refuse names a DNS-rebinding page could use.
+	if !SetupHostAllowed(r.Host, h.web.publicHost()) {
+		h.fail(w, r, errSetupHost)
+		return
+	}
+	var req RegisterRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	client := clientInfo(r)
+	user, err := h.svc.CompleteSetup(r.Context(), req, client)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	network := ""
+	if client.Network != nil {
+		network = *client.Network
+	}
+	h.logger.InfoContext(r.Context(), "first-run setup completed", "user_id", user.ID, "network", network)
+	httpx.WriteJSON(w, http.StatusCreated, user)
+}
+
 // maxFailuresPerAccount caps wrong-password attempts per account per hour across all
 // client addresses (docs/ARCHITECTURE.md §11).
 const maxFailuresPerAccount = 100

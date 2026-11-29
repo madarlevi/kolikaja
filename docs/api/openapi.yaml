@@ -10,7 +10,7 @@ info:
   # Contract release version. It equals the release tag without "v" (checked by
   # .github/workflows/release.yml); the URL version of the API is /api/v1 independently.
   # 0.x: the contract may still change before the first stable release.
-  version: 0.2.0
+  version: 0.3.0
   summary: Multi-dormitory food menu and community rating platform.
   description: |
     REST API shared by the KoliKaja web, Android and iOS clients and by server-to-server integrations.
@@ -179,6 +179,46 @@ paths:
               schema:
                 $ref: '#/components/schemas/Health'
 
+  /auth/setup:
+    post:
+      tags: [auth]
+      operationId: completeSetup
+      summary: Create the first administrator (first-run setup)
+      description: |
+        First-run setup of a new instance. While the instance has no account at all (`GET /meta` returns
+        `setup_required: true`), this creates the first account as the instance's global administrator;
+        afterwards it returns `409 setup_completed`. Accounts are never hard-deleted, so setup never reopens. It does not log in; call a login operation afterwards.
+        Whoever reaches a fresh instance first can claim it, so the operator completes setup right after the
+        first start, before sharing the address (docs/DECISIONS.md T-65). Same password rules as `register`.
+        Against DNS rebinding, setup is accepted only when the instance is addressed by an IP address,
+        `localhost`, a local name (no dot, or ending in `.local`, `.lan`, `.home.arpa`, `.internal`) or the host of
+        its configured public address; otherwise `403 setup_host_not_allowed`.
+      security: []
+      x-required-role: public
+      x-rate-limit: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Administrator account created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/register:
     post:
       tags: [auth]
@@ -186,6 +226,8 @@ paths:
       summary: Create an account
       description: |
         Creates an account. Registration does not log in; call a login operation afterwards.
+        On a new instance without any account, registration returns `403 setup_required` until the first-run
+        setup (`completeSetup`) has created the administrator.
         Passwords must be 12-128 characters and are rejected if they are common or equal to the e-mail address.
         An already registered e-mail address returns `409 already_exists`. This reveals that the address is
         registered; without e-mail delivery there is no uniform alternative, so it is an accepted risk
@@ -208,6 +250,8 @@ paths:
                 $ref: '#/components/schemas/CurrentUser'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
         '422':
@@ -4251,11 +4295,14 @@ components:
         - account_banned
         - feature_disabled
         - invitation_required
+        - setup_required
+        - setup_host_not_allowed
         - not_found
         - invitation_invalid
         - conflict
         - already_exists
         - already_member
+        - setup_completed
         - already_reported
         - last_admin
         - rating_closed
@@ -4299,11 +4346,14 @@ components:
     # ---------------------------------------------------------------- meta
     InstanceMeta:
       type: object
-      required: [name, api_version, server_version, license, source_code_url, dormitory_creation, limits, legal]
+      required: [name, api_version, server_version, license, source_code_url, dormitory_creation, setup_required, limits, legal]
       properties:
         name:
           type: string
           description: Instance display name configured by the operator.
+        setup_required:
+          type: boolean
+          description: True on a new instance without any account, until the first administrator is created with `completeSetup`.
         api_version:
           type: string
           const: v1

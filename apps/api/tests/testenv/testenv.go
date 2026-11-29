@@ -70,13 +70,50 @@ type Env struct {
 	Handler http.Handler
 	Clock   *Clock
 	Config  config.Config
+	// Operator is the first administrator created by the first-run setup (empty for SetupFresh).
+	Operator User
 }
+
+// OperatorPassword is the password of Env.Operator (test fixture, not a credential).
+const OperatorPassword = "operator test password 1" // #nosec G101 -- test fixture.
 
 var disposableSuffixes = []string{"_test", "_ci", "_it"}
 
-// Setup migrates a fresh schema and builds the router. It returns (nil, nil) when the
-// database URL is not set, so that TestMain can skip.
+// Setup migrates a fresh schema, builds the router and completes the first-run setup
+// (DECISIONS T-65), so that registration is open. It returns (nil, nil) when the database
+// URL is not set, so that TestMain can skip.
 func Setup(cfgOverride func(*config.Config)) (*Env, error) {
+	e, err := SetupFresh(cfgOverride)
+	if e == nil || err != nil {
+		return e, err
+	}
+	e.Operator = User{Email: "operator@example.test", Password: OperatorPassword}
+	raw, err := json.Marshal(map[string]any{"email": e.Operator.Email, "password": OperatorPassword, "display_name": "Operator"})
+	if err != nil {
+		return nil, err
+	}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, V1+"/auth/setup", bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req.Host = "localhost:8080" // setup is refused for public host names (DNS rebinding)
+	req.RemoteAddr = randomAddr()
+	rec := httptest.NewRecorder()
+	e.Handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusCreated {
+		e.Pool.Close()
+		return nil, fmt.Errorf("first-run setup: %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		ID uuid.UUID `json:"id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		return nil, err
+	}
+	e.Operator.ID = created.ID
+	return e, nil
+}
+
+// SetupFresh is Setup without the first-run setup: the instance has no account yet.
+func SetupFresh(cfgOverride func(*config.Config)) (*Env, error) {
 	dsn := os.Getenv(EnvDatabaseURL)
 	if dsn == "" {
 		return nil, nil
@@ -129,7 +166,16 @@ func Setup(cfgOverride func(*config.Config)) (*Env, error) {
 
 // Main is a TestMain helper: it sets up the environment, runs the tests and cleans up.
 func Main(m *testing.M, env **Env, cfgOverride func(*config.Config)) {
-	e, err := Setup(cfgOverride)
+	run(m, env, Setup, cfgOverride)
+}
+
+// MainFresh is Main for an instance that has not completed the first-run setup.
+func MainFresh(m *testing.M, env **Env, cfgOverride func(*config.Config)) {
+	run(m, env, SetupFresh, cfgOverride)
+}
+
+func run(m *testing.M, env **Env, setup func(func(*config.Config)) (*Env, error), cfgOverride func(*config.Config)) {
+	e, err := setup(cfgOverride)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "testenv:", err)
 		os.Exit(1)
@@ -222,6 +268,11 @@ type RequestOption func(*http.Request)
 // WithHeader sets a header.
 func WithHeader(name, value string) RequestOption {
 	return func(r *http.Request) { r.Header.Set(name, value) }
+}
+
+// WithHost sets the Host header (httptest uses example.com).
+func WithHost(host string) RequestOption {
+	return func(r *http.Request) { r.Host = host }
 }
 
 // FromAddr sets the peer address.

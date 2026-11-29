@@ -52,6 +52,22 @@ export function useRegister() {
   });
 }
 
+export function useCompleteSetup() {
+  return useMutation({
+    gcTime: 0,
+    mutationFn: (body: Schemas["RegisterRequest"]) => unwrap(api.POST("/auth/setup", { body })),
+  });
+}
+
+/** Marks the first-run setup as done in the cache right away and refetches the real value. */
+export function useSetupDone() {
+  const qc = useQueryClient();
+  return () => {
+    qc.setQueryData(authKeys.meta, (old: Schemas["InstanceMeta"] | undefined) => (old ? { ...old, setup_required: false } : old));
+    void qc.invalidateQueries({ queryKey: authKeys.meta });
+  };
+}
+
 export function useLogout() {
   const qc = useQueryClient();
   return useMutation({

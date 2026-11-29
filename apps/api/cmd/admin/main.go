@@ -6,10 +6,10 @@
 //	admin promote   --email <address>        make a registered user a global administrator
 //	admin demo-data --owner-email <address>  create the public demo dormitory "demo-kollegium"
 //	                                         with published lunch menus for this week and next
-//	admin init-secrets --dir <directory>     generate the instance secrets once (Compose
-//	                                         "secrets-init" job; existing files are kept)
+//	admin init-secrets --dir <directory>     generate instance secrets once into a directory
+//	                                         (optional; the API generates its key into DATA_DIR)
 //
-// In the Compose stack: docker compose exec api /app/admin <command> ...
+// In the Compose stack: docker compose exec kolikaja /app/admin <command> ...
 // Demo data is never created automatically (docs/DECISIONS.md T-47).
 package main
 

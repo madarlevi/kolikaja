@@ -37,6 +37,9 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
     go build -ldflags "-s -w -X main.version=${VERSION}" -o /out/api ./cmd/api && \
     go build -ldflags "-s -w" -o /out/migrate ./cmd/migrate && \
     go build -ldflags "-s -w" -o /out/admin ./cmd/admin
+# Data directory (generated JWT key): owned by the runtime user, so a new Docker volume mounted on
+# /data inherits that ownership (docs/DECISIONS.md T-66).
+RUN mkdir -p /skel/data && echo "KoliKaja data directory" > /skel/data/README
 # Licence texts of the linked modules (MIT/BSD require them to accompany binaries).
 RUN --mount=type=cache,target=/go/pkg/mod \
     mkdir -p /licenses/go && \
@@ -58,7 +61,8 @@ COPY LICENSE THIRD_PARTY_LICENSES.md /usr/share/doc/kolikaja/
 COPY --from=build /licenses/ /usr/share/doc/kolikaja/licenses/
 COPY --from=build /out/ /app/
 COPY --from=web /src/apps/web/dist/ /app/web/
-ENV WEB_DIR=/app/web
+COPY --from=build --chown=65532:65532 /skel/data/ /data/
+ENV WEB_DIR=/app/web DATA_DIR=/data
 USER 65532:65532
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 CMD ["/app/api", "healthcheck"]

@@ -351,6 +351,37 @@ Maintainer request: GitHub builds the container image, and an installation needs
   `AGPL-3.0-only` (manifest and index level) in the follow-up.
 - [ ] `:latest` (the `docker-compose.yml` default) exists after the next release tag; until then `KOLIKAJA_VERSION=edge`.
 
+## Session 6 – one-file install and first-run setup (2026-11-29)
+Maintainer request: installing should look like Jellyfin – create a folder, create `docker-compose.yml`, paste the
+file, `docker compose up -d`, create the administrator in the web UI – and the instance must not be limited to
+localhost. Branch `feat/easy-install`. Decisions T-65, T-66; contract 0.3.0.
+- [x] Contract 0.3.0: `completeSetup` (`POST /auth/setup`), `InstanceMeta.setup_required`, `403 setup_required` on
+  `register`, error codes `setup_required`/`setup_completed`; Redocly valid; matrix 114 operations; client regenerated.
+- [x] API: setup only while the instance has no account (advisory lock, re-check, audit row), shared `register` rate
+  limit; migrations on start (`MIGRATE_ON_START`); JWT key generated into `DATA_DIR/jwt_secret` (0600); database
+  defaults to the Unix socket `/run/postgresql` without a password; `PUBLIC_BASE_URL` optional.
+- [x] Web: setup page; every route leads there while setup is open; register shows `setup_required`.
+- [x] `docker-compose.yml`: `kolikaja` + `kolikaja-db` (no TCP listener, socket volume), `8080:8080`, no settings;
+  `secrets-init` and `migrate` services removed; CI checks no TCP listener, key file mode, token valid after restart.
+- [x] Docs: README install section (paste-and-run), configuration under `environment:`, backups and updates;
+  ARCHITECTURE §4.8 and §13; DECISIONS T-65, T-66; `deploy/env.example`; menu-api guide.
+- [x] Local checks (2026-11-29): gofmt, go vet, go test, golangci-lint 0, gosec 0; database tests (5 packages incl.
+  `tests/firstrun`: concurrent setups, shared rate limit); Redocly; matrix 114/114; web lint, typecheck, 33/33
+  tests, build; real start of the built API on an empty database without any setting (migrations, key generation,
+  setup, LAN login, key reused on restart); re-run after the review fixes: all pass (web 33/33). Docker image and
+  Compose: CI (run URL to be added).
+- [x] `legal-auditor`: 2 README wording fixes applied (no absolute "nobody can connect" claim; warning not to start an
+  internet-facing host before setup). `security-reviewer`: no high or critical findings; all fixed or recorded:
+
+| Sev | Finding | Resolution |
+|-----|---------|------------|
+| medium | First-run setup could be claimed through DNS rebinding | Fixed: setup only for IP, `localhost`, local names (`.local`, `.lan`, `.home.arpa`, `.internal`, single label) or the `PUBLIC_BASE_URL` host, else `403 setup_host_not_allowed`; unit and flow tests (T-65). |
+| low | Database on the default network; "no TCP" rested on `command:` only | Fixed: `network_mode: none` on `kolikaja-db`; CI asserts it. |
+| low | App connects as the PostgreSQL superuser | Recorded (T-66): accepted for now; `NOSUPERUSER` schema-owner role is a phase 3 hardening item. |
+| low | Default install serves plain HTTP to the LAN without a warning | Fixed: production warning when `PUBLIC_BASE_URL` is not set. |
+| low | No test that setup stays closed with only tombstone accounts and a cold cache | Fixed: `TestSetupStaysClosedWithOnlyTombstones`. |
+| info | Setup relied on the default isolation level; fixed temp file name in secretfile; lost setup race hard to notice; shared rate bucket | Fixed: explicit READ COMMITTED; random `O_EXCL` temp name; message tells the operator what to do, log line carries the network; shared bucket recorded in T-65. |
+
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)
 - [~] Auth: register, login, logout, refresh rotation, reuse detection (session 3); sessions list, password change, account deletion open

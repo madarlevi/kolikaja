@@ -10,7 +10,7 @@ import { http, HttpResponse } from "msw";
 import { describe, expect, it } from "vitest";
 import { App, createQueryClient } from "@/app/App";
 import { createTestRouter } from "@/app/router";
-import { API, apiError, DORM, meal, MEAL, menu, server, signedIn, stats, user } from "./server";
+import { API, apiError, DORM, meal, MEAL, menu, metaHandler, server, signedIn, stats, user } from "./server";
 
 function renderAt(path: string) {
   const router = createTestRouter(path);
@@ -65,6 +65,90 @@ describe("routes", () => {
     renderAt("/");
     expect(await screen.findByRole("heading", { name: "Kollégiumok" })).toBeInTheDocument();
     expect(screen.getByLabelText("Kód")).toBeInTheDocument();
+  });
+});
+
+describe("first-run setup", () => {
+  const meta = metaHandler;
+  const loginResponse = () => HttpResponse.json({ user, session: { id: "s", expires_at: "2026-12-28T00:00:00Z" }, access_token_expires_at: "2026-11-28T00:15:00Z" });
+  const fill = async () => {
+    await userEvent.type(await screen.findByLabelText("Megjelenített név"), "Admin");
+    await userEvent.type(screen.getByLabelText("E-mail-cím"), "admin@example.test");
+    await userEvent.type(screen.getByLabelText("Jelszó"), "helyes jelszó 123");
+    await userEvent.click(screen.getByRole("button", { name: "Adminisztrátori fiók létrehozása" }));
+  };
+
+  it.each(["/", "/login", "/register"])("shows the setup page from %s while setup is required", async (path) => {
+    server.use(meta(true));
+    const router = renderAt(path);
+    expect(await screen.findByRole("heading", { name: /Üdvözlünk a KoliKajában/ })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/setup");
+  });
+
+  it("leaves /setup when no setup is needed", async () => {
+    server.use(
+      http.get(`${API}/me`, () => apiError(401, "unauthenticated")),
+      http.post(`${API}/auth/web/refresh`, () => apiError(401, "invalid_token")),
+    );
+    const router = renderAt("/setup");
+    expect(await screen.findByRole("heading", { name: "Bejelentkezés" })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
+  it("creates the administrator, signs in and opens the app", async () => {
+    let required = true;
+    let setupBody: unknown;
+    let loginBody: unknown;
+    server.use(
+      meta(() => required),
+      http.post(`${API}/auth/setup`, async ({ request }) => {
+        setupBody = await request.json();
+        required = false;
+        return HttpResponse.json(user, { status: 201 });
+      }),
+      http.post(`${API}/auth/web/login`, async ({ request }) => {
+        loginBody = await request.json();
+        return loginResponse();
+      }),
+      ...signedIn(),
+      http.get(`${API}/dormitories/:id/menus/today`, () => HttpResponse.json({ ...today, menus: [] })),
+    );
+    server.use(http.get(`${API}/me`, () => (required ? apiError(401, "unauthenticated") : HttpResponse.json(user))));
+    const router = renderAt("/");
+    await fill();
+    expect(await screen.findByText("Mára még nincs közzétett menü")).toBeInTheDocument();
+    expect(setupBody).toMatchObject({ display_name: "Admin", email: "admin@example.test", password: "helyes jelszó 123" });
+    expect(loginBody).toEqual({ email: "admin@example.test", password: "helyes jelszó 123" });
+    expect(router.state.location.pathname).toBe(`/d/${DORM}`);
+  });
+
+  it("goes to the login page when the setup was completed meanwhile", async () => {
+    let required = true;
+    server.use(
+      meta(() => required),
+      http.post(`${API}/auth/setup`, () => {
+        required = false;
+        return apiError(409, "setup_completed");
+      }),
+      http.get(`${API}/me`, () => apiError(401, "unauthenticated")),
+      http.post(`${API}/auth/web/refresh`, () => apiError(401, "invalid_token")),
+    );
+    const router = renderAt("/setup");
+    await fill();
+    expect(await screen.findByRole("heading", { name: "Bejelentkezés" })).toBeInTheDocument();
+    expect(screen.getByText(/Az adminisztrátori fiók már létezik. Jelentkezz be./)).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe("/login");
+  });
+
+  it("shows a clear message when registering before the setup", async () => {
+    server.use(http.post(`${API}/auth/register`, () => apiError(403, "setup_required")), http.get(`${API}/me`, () => apiError(401, "unauthenticated")), http.post(`${API}/auth/web/refresh`, () => apiError(401, "invalid_token")));
+    renderAt("/register");
+    await userEvent.type(await screen.findByLabelText("Megjelenített név"), "Béla");
+    await userEvent.type(screen.getByLabelText("E-mail-cím"), "bela@example.test");
+    await userEvent.type(screen.getByLabelText("Jelszó"), "helyes jelszó 123");
+    await userEvent.click(screen.getByRole("button", { name: "Fiók létrehozása" }));
+    expect(await screen.findByText(/még nincs beállítva/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Tovább a beállításhoz" })).toHaveAttribute("href", "/setup");
   });
 });
 

@@ -111,9 +111,12 @@ func NewRouter(d Deps) (http.Handler, error) {
 	}
 
 	r.Route("/api/v1", func(r chi.Router) {
-		r.With(rl(readRule())).Get("/meta", meta(cfg, d.ServerVersion))
+		r.With(rl(readRule())).Get("/meta", meta(cfg, d.ServerVersion, authSvc.SetupRequired, d.Logger))
 
-		r.With(byIP("register", 5, time.Hour)).Post("/auth/register", authH.Register)
+		// Setup and registration share one per-IP bucket (contract x-rate-limit: register).
+		register := byIP("register", 5, time.Hour)
+		r.With(register).Post("/auth/setup", authH.CompleteSetup)
+		r.With(register).Post("/auth/register", authH.Register)
 		r.With(byIP("login", 20, time.Minute)).Post("/auth/native/login", authH.LoginNative)
 		r.With(byIP("login", 20, time.Minute)).Post("/auth/web/login", authH.LoginWeb)
 		r.With(byIP("refresh", 30, time.Minute)).Post("/auth/native/refresh", authH.RefreshNative)
@@ -205,6 +208,7 @@ type InstanceMeta struct {
 	License           string `json:"license"`
 	SourceCodeURL     string `json:"source_code_url"`
 	DormitoryCreation string `json:"dormitory_creation"`
+	SetupRequired     bool   `json:"setup_required"`
 	Limits            struct {
 		PhotoMaxBytes     int64    `json:"photo_max_bytes"`
 		PhotoContentTypes []string `json:"photo_content_types"`
@@ -226,7 +230,7 @@ func optional(s string) *string {
 	return &s
 }
 
-func meta(cfg config.Config, version string) http.HandlerFunc {
+func meta(cfg config.Config, version string, setupRequired func(context.Context) (bool, error), logger *slog.Logger) http.HandlerFunc {
 	var m InstanceMeta
 	m.Name = cfg.InstanceName
 	m.APIVersion = "v1"
@@ -242,8 +246,15 @@ func meta(cfg config.Config, version string) http.HandlerFunc {
 	m.Legal.TermsURL = optional(cfg.TermsURL)
 	m.Legal.TrademarksURL = optional(cfg.TrademarksURL)
 	m.Legal.OperatorContact = optional(cfg.OperatorContact)
-	return func(w http.ResponseWriter, _ *http.Request) {
-		httpx.WriteJSON(w, http.StatusOK, m)
+	return func(w http.ResponseWriter, r *http.Request) {
+		out := m
+		required, err := setupRequired(r.Context())
+		if err != nil {
+			apierror.Write(w, r, logger, err)
+			return
+		}
+		out.SetupRequired = required
+		httpx.WriteJSON(w, http.StatusOK, out)
 	}
 }
 
@@ -253,7 +264,7 @@ type health struct {
 }
 
 // readiness reports ready when the database answers and its schema is at the version this
-// build expects (the migrate job has run). The result is cached for a second so that a
+// build expects (the migrations have run). The result is cached for a second so that a
 // flood of probes cannot exhaust the connection pool.
 func readiness(pool *pgxpool.Pool, latest uint, now func() time.Time) http.HandlerFunc {
 	var (

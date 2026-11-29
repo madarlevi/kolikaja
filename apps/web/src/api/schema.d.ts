@@ -65,6 +65,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create the first administrator (first-run setup)
+         * @description First-run setup of a new instance. While the instance has no account at all (`GET /meta` returns
+         *     `setup_required: true`), this creates the first account as the instance's global administrator;
+         *     afterwards it returns `409 setup_completed`. Accounts are never hard-deleted, so setup never reopens. It does not log in; call a login operation afterwards.
+         *     Whoever reaches a fresh instance first can claim it, so the operator completes setup right after the
+         *     first start, before sharing the address (docs/DECISIONS.md T-65). Same password rules as `register`.
+         *     Against DNS rebinding, setup is accepted only when the instance is addressed by an IP address,
+         *     `localhost`, a local name (no dot, or ending in `.local`, `.lan`, `.home.arpa`, `.internal`) or the host of
+         *     its configured public address; otherwise `403 setup_host_not_allowed`.
+         */
+        post: operations["completeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/register": {
         parameters: {
             query?: never;
@@ -77,6 +104,8 @@ export interface paths {
         /**
          * Create an account
          * @description Creates an account. Registration does not log in; call a login operation afterwards.
+         *     On a new instance without any account, registration returns `403 setup_required` until the first-run
+         *     setup (`completeSetup`) has created the administrator.
          *     Passwords must be 12-128 characters and are rejected if they are common or equal to the e-mail address.
          *     An already registered e-mail address returns `409 already_exists`. This reveals that the address is
          *     registered; without e-mail delivery there is no uniform alternative, so it is an accepted risk
@@ -2000,7 +2029,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "bad_request" | "ambiguous_credentials" | "unauthenticated" | "invalid_credentials" | "invalid_token" | "session_revoked" | "forbidden" | "csrf_failed" | "suspended" | "banned" | "account_banned" | "feature_disabled" | "invitation_required" | "not_found" | "invitation_invalid" | "conflict" | "already_exists" | "already_member" | "already_reported" | "last_admin" | "rating_closed" | "upload_missing" | "validation_failed" | "image_rejected" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "internal_error" | "service_unavailable";
+        ErrorCode: "bad_request" | "ambiguous_credentials" | "unauthenticated" | "invalid_credentials" | "invalid_token" | "session_revoked" | "forbidden" | "csrf_failed" | "suspended" | "banned" | "account_banned" | "feature_disabled" | "invitation_required" | "setup_required" | "setup_host_not_allowed" | "not_found" | "invitation_invalid" | "conflict" | "already_exists" | "already_member" | "setup_completed" | "already_reported" | "last_admin" | "rating_closed" | "upload_missing" | "validation_failed" | "image_rejected" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "internal_error" | "service_unavailable";
         ErrorDetail: {
             /** @description JSON pointer-like path of the field, for example `meals[2].name`. */
             field: string;
@@ -2010,6 +2039,8 @@ export interface components {
         InstanceMeta: {
             /** @description Instance display name configured by the operator. */
             name: string;
+            /** @description True on a new instance without any account, until the first administrator is created with `completeSetup`. */
+            setup_required: boolean;
             /** @constant */
             api_version: "v1";
             server_version: string;
@@ -3321,6 +3352,35 @@ export interface operations {
             };
         };
     };
+    completeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Administrator account created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentUser"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     register: {
         parameters: {
             query?: never;
@@ -3344,6 +3404,7 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];

@@ -29,6 +29,7 @@ type Service struct {
 	refreshTokenTTL time.Duration
 	sessionMaxAge   time.Duration
 	now             func() time.Time
+	setup           setupFlag
 }
 
 // NewService returns the authentication service.
@@ -44,8 +45,30 @@ var (
 	errCSRF               = apierror.ForbiddenCode(apierror.CSRFFailed, "Missing or invalid CSRF token.")
 )
 
-// Register creates an account. It does not log in.
+// Register creates an account. It does not log in. Until the first-run setup is done it
+// returns 403 setup_required, so the first account is always the administrator (T-65).
 func (s *Service) Register(ctx context.Context, req RegisterRequest) (CurrentUser, error) {
+	if required, err := s.SetupRequired(ctx); err != nil {
+		return CurrentUser{}, err
+	} else if required {
+		return CurrentUser{}, errSetupRequired
+	}
+	reg, err := s.validateRegistration(ctx, req)
+	if err != nil {
+		return CurrentUser{}, err
+	}
+	if err := insertUser(ctx, s.pool, reg.id, reg.email, reg.hash, reg.name, reg.locale, s.now().UTC()); err != nil {
+		if errors.Is(err, errEmailTaken) {
+			// Accepted risk T-27: reveals that the address is registered (rate limited).
+			return CurrentUser{}, apierror.ConflictCode(apierror.AlreadyExists, "An account with this e-mail address already exists.")
+		}
+		return CurrentUser{}, err
+	}
+	return currentUser(ctx, s.pool, reg.id)
+}
+
+// validateRegistration checks a registration request and hashes the password.
+func (s *Service) validateRegistration(ctx context.Context, req RegisterRequest) (registration, error) {
 	var v validate.Collector
 	email := normalizeEmail(&v, "email", req.Email)
 	validatePassword(&v, "password", req.Password, email)
@@ -57,25 +80,17 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (CurrentUse
 		v.OneOf("locale", locale, "hu", "en")
 	}
 	if err := v.Err(); err != nil {
-		return CurrentUser{}, err
+		return registration{}, err
 	}
 	hash, err := s.hasher.Hash(ctx, req.Password)
 	if err != nil {
-		return CurrentUser{}, err
+		return registration{}, err
 	}
 	id, err := uuid.NewV7()
 	if err != nil {
-		return CurrentUser{}, err
+		return registration{}, err
 	}
-	now := s.now().UTC()
-	if err := insertUser(ctx, s.pool, id, email, hash, name, locale, now); err != nil {
-		if errors.Is(err, errEmailTaken) {
-			// Accepted risk T-27: reveals that the address is registered (rate limited).
-			return CurrentUser{}, apierror.ConflictCode(apierror.AlreadyExists, "An account with this e-mail address already exists.")
-		}
-		return CurrentUser{}, err
-	}
-	return currentUser(ctx, s.pool, id)
+	return registration{id: id, email: email, hash: hash, name: name, locale: locale}, nil
 }
 
 // LoginNative checks the credentials and opens a native session.

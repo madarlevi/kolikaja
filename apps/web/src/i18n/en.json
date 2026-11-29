@@ -64,7 +64,10 @@
     "unsupported_media_type": "Unsupported format.",
     "rate_limited": "Too many requests. Wait a little and try again.",
     "internal_error": "A server error occurred. Please try again later.",
-    "service_unavailable": "The service is temporarily unavailable."
+    "service_unavailable": "The service is temporarily unavailable.",
+    "setup_required": "This instance has not been set up yet. Registration opens after the administrator account is created.",
+    "setup_host_not_allowed": "Setup only works when you open KoliKaja by its IP address (for example http://192.168.0.5:8080), by localhost or by a local name. Open it that way, or set PUBLIC_BASE_URL to the address you use.",
+    "setup_completed": "The administrator account already exists. Please sign in. If you did not create it, someone else did: stop the server, delete its data with docker compose down -v and start again."
   },
   "validation": {
     "required": "Required.",
@@ -102,7 +105,14 @@
       "haveAccount": "Already have an account?",
       "notice": "Your display name is visible to the members of your dormitories. Your e-mail address is not shown to others.",
       "done": "Your account is ready. Please sign in."
-    }
+    },
+    "setup": {
+      "title": "Welcome to KoliKaja – create the administrator account",
+      "text": "This instance is new. The account you create here becomes the global administrator. You can create the first dormitory right after signing in.",
+      "submit": "Create administrator account",
+      "done": "The administrator account already exists. Please sign in. If you did not create it, someone else did: stop the server, delete its data with docker compose down -v and start again."
+    },
+    "setupLink": "Go to setup"
   },
   "dormitory": {
     "notMember": {

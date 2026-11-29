@@ -4,6 +4,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 import { createBrowserRouter, createMemoryRouter, Navigate, type RouteObject } from "react-router";
 import { LoadingState } from "@/components/ui/states";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { SetupPage } from "@/features/auth/SetupPage";
 import { RegisterPage } from "@/features/auth/RegisterPage";
 import { DormitoriesPage } from "@/features/dormitories/DormitoriesPage";
 import { MealPage } from "@/features/menus/MealPage";
@@ -27,6 +28,7 @@ export const routes: RouteObject[] = [
     element: <Shell />,
     children: [
       { path: "login", element: <PublicOnly><LoginPage /></PublicOnly> },
+      { path: "setup", element: <SetupPage /> },
       { path: "register", element: <PublicOnly><RegisterPage /></PublicOnly> },
       {
         element: <RequireAuth />,

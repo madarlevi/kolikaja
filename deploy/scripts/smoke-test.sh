@@ -3,7 +3,7 @@
 # Copyright (C) 2026 madarlevi
 #
 # Smoke test of a running Compose stack (used by CI, also handy after an update):
-# health probes, the web app on the same port, registration, the admin CLI, demo data,
+# health probes, the web app on the same port, first-run setup or registration, the admin CLI, demo data,
 # native and web (cookie + CSRF) login, menus, a rating, a menu import through an API key
 # and a cross-check that anonymous access is refused.
 #
@@ -51,11 +51,21 @@ curl -fsS -o "$tmp/LICENSE.txt" "$base/LICENSE.txt" && grep -q 'GNU AFFERO GENER
 code="$(curl -sS -o "$tmp/404.json" -w '%{http_code}' "$api/does-not-exist")"
 { [ "$code" = 404 ] && jq -e '.error.code == "not_found"' "$tmp/404.json" >/dev/null; } || fail "API 404 must stay JSON"
 
-code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-  --data "$(json '{email: $e, password: $p, display_name: "Smoke Test"}')" "$api/auth/register")"
-[ "$code" = 201 ] || fail "register returned $code"
+# A new instance first needs its administrator (first-run setup, T-65); registration is refused
+# until then. On an instance that is already set up (CI runs this again after a restart) the test
+# user registers normally. (403 before setup and 409 after it: tests/flows; setup and registration
+# share the "register" rate limit of 5 per hour.)
+account="$(json '{email: $e, password: $p, display_name: "Smoke Test"}')"
+if curl -fsS "$api/meta" | jq -e '.setup_required == true' >/dev/null; then
+  code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data "$account" "$api/auth/setup")"
+  [ "$code" = 201 ] || fail "setup returned $code"
+  curl -fsS "$api/meta" | jq -e '.setup_required == false' >/dev/null || fail "setup_required after setup"
+else
+  code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' --data "$account" "$api/auth/register")"
+  [ "$code" = 201 ] || fail "register returned $code"
+fi
 
-docker compose exec -T api /app/admin demo-data --owner-email "$email"
+docker compose exec -T kolikaja /app/admin demo-data --owner-email "$email"
 
 token="$(curl -fsS -H 'Content-Type: application/json' \
   --data "$(json '{email: $e, password: $p, device_label: "smoke test"}')" "$api/auth/native/login" | jq -r '.access_token')"

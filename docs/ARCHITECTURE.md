@@ -294,8 +294,17 @@ loses global administrator rights.
   e-mail, password hash and display name. The `users` row stays as a tombstone so foreign keys from reports,
   sanctions and audit rows remain valid; it no longer contains personal data. The only administrator of a
   dormitory with other members must hand over the role first (`409 last_admin`).
-- The first global administrator is created by the operator:
-  `docker compose exec api /app/admin promote --email <address>` (the account must already be registered).
+- The first global administrator is created in the web app on first start (T-65): while the instance has
+  no account at all, `GET /meta` returns `setup_required: true`, the web app shows only the setup page,
+  `register` returns `403 setup_required`, and `completeSetup` (`POST /auth/setup`, `register` rate limit)
+  creates the first account as global administrator in one transaction that serializes concurrent attempts
+  (advisory lock, re-check, audit row `admin.global_admin_granted` with `via: setup`); afterwards it returns
+  `409 setup_completed`. Against DNS rebinding the request's `Host` must be an IP literal, `localhost`, a
+  single-label name, a name under `.local`, `.lan`, `.home.arpa` or `.internal`, or the host of `PUBLIC_BASE_URL`
+  (otherwise `403 setup_host_not_allowed`). Accounts are never hard-deleted (tombstones), so setup never reopens on a used instance,
+  even if every administrator is gone (recovery then goes through `admin promote`). Whoever reaches a fresh instance first can claim it, so the
+  operator completes setup right after the first start (the README says so). Further global administrators:
+  `docker compose exec kolikaja /app/admin promote --email <address>` (the account must already be registered).
 
 ## 5. Authorization and tenant isolation
 
@@ -592,18 +601,20 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
   From the first release on, released migrations are frozen (CLAUDE.md); schema changes go into new migrations.
 
 ## 13. Deployment topology (phase 3)
-> **Current stack (2026-11-28, T-46, T-54):** `docker compose up` starts `secrets-init` (one-shot, API image,
-> `/app/admin init-secrets`: random database password and JWT key in the `secrets` volume, no `.env` needed),
-> `postgres` (internal `backend` network only), `migrate` and `api`. The image builds the web app in a Node stage
-> and copies it to `/app/web` (`WEB_DIR`); the `api` process serves the web app and `/api/v1` on **one port**
-> (`${HTTP_PORT:-8080}`, published directly, on the `backend` and `edge` networks), like other self-hosted
-> applications. There is no separate `web` service. A TLS reverse proxy in front of that one port is the
-> operator's choice. MinIO and `minio-init` are added with the photo pipeline; the `.env` + `gen-secrets.sh`
-> flow below is replaced by `secrets-init`, and the separate Caddy `web` service below by T-54.
+> **Current stack (2026-11-29, T-54, T-66):** `docker-compose.yml` has two services and needs no settings.
+> `kolikaja` (the image; distroless, user 65532) applies the embedded migrations on start (golang-migrate lock;
+> `MIGRATE_ON_START=false` turns it off), generates the JWT key into `DATA_DIR` (`/data`, volume `kolikaja-data`,
+> file mode 0600) unless `JWT_SECRET(_FILE)` is set, and serves the web app (`WEB_DIR=/app/web`) and `/api/v1` on
+> **one port**, published as `8080:8080` on all interfaces. `kolikaja-db` (`postgres:17-alpine`) runs with
+> `listen_addresses=` empty and `network_mode: none`: no network and no TCP listener at all, so `trust` authentication applies only to the Unix socket,
+> which the app reaches through the shared `kolikaja-db-socket` volume (`DB_HOST=/run/postgresql` is the default).
+> A TLS reverse proxy in front of the one port is the operator's choice. MinIO is added with the photo pipeline.
+> The `secrets-init` and `migrate` services of session 3 (T-46), the `.env` + `gen-secrets.sh` flow and the
+> separate Caddy `web` service described below are replaced.
 > **Images (T-64):** GitHub Actions publishes one multi-platform image (`linux/amd64`, `linux/arm64`),
 > `ghcr.io/madarlevi/kolikaja`: `:edge` and `:sha-<commit>` for every push to `main`, `:X.Y.Z`, `:X.Y` and `:latest`
 > for a release tag (after the release checks), with SBOM and provenance attestations. `docker-compose.yml` only
-> pulls (`KOLIKAJA_VERSION`, default `latest`), so an installation needs nothing but that file;
+> pulls (`:latest`; the operator edits the tag to pin a version), so an installation needs nothing but that file;
 > `docker-compose.build.yml` builds from the repository (CI and modified versions).
 
 Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open

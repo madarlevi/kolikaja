@@ -3,8 +3,10 @@
 
 // Package config reads the configuration from environment variables once at start-up
 // (docs/ARCHITECTURE.md §3.4). Every secret can also be read from a file named by
-// <NAME>_FILE (used by Docker Compose). Missing or weak secrets stop the process; there
-// are no default secrets.
+// <NAME>_FILE (used by Docker Compose). Weak secrets stop the process; there are no default
+// secrets: without JWT_SECRET the API generates its own key in DATA_DIR on the first start, and
+// without database settings it connects over the PostgreSQL Unix socket of the Compose stack
+// (docs/DECISIONS.md T-65).
 package config
 
 import (
@@ -50,7 +52,25 @@ type Config struct {
 	CookieSecure bool
 	// PublicHTTPS is true when PUBLIC_BASE_URL uses https (any letter case); it enables HSTS.
 	PublicHTTPS bool
+	// DataDir holds generated instance secrets (jwt_secret) when they are not configured.
+	DataDir string
+	// MigrateOnStart applies the embedded migrations before the API serves requests.
+	MigrateOnStart bool
+	// PublicBaseURLDefault is true when PUBLIC_BASE_URL was not set.
+	PublicBaseURLDefault bool
 }
+
+// DefaultPublicBaseURL is used when PUBLIC_BASE_URL is not set. Web logins from other addresses
+// still work: the Origin check also accepts the request's own Host (docs/DECISIONS.md T-55).
+const DefaultPublicBaseURL = "http://localhost:8080"
+
+// Defaults of the Compose stack: PostgreSQL without a network listener, reached through its
+// Unix socket directory shared as a volume; no password (docs/DECISIONS.md T-65).
+const (
+	DefaultDBHost = "/run/postgresql"
+	DefaultDBUser = "kolikaja"
+	DefaultDBName = "kolikaja"
+)
 
 // Getenv reads an environment variable; ReadFile reads a secret file. Both are
 // injectable for tests.
@@ -77,7 +97,7 @@ func Load(getenv Getenv, readFile ReadFile) (*Config, error) {
 	c := &Config{
 		Env:                  l.str("KOLIKAJA_ENV", "production"),
 		HTTPAddr:             l.str("HTTP_ADDR", ":8080"),
-		PublicBaseURL:        strings.TrimRight(l.required("PUBLIC_BASE_URL"), "/"),
+		PublicBaseURL:        strings.TrimRight(l.str("PUBLIC_BASE_URL", DefaultPublicBaseURL), "/"),
 		DBMaxConns:           l.int32Range("DB_MAX_CONNS", 10, 1, 200),
 		DBStatementTimeout:   l.duration("DB_STATEMENT_TIMEOUT", 5*time.Second),
 		AccessTokenTTL:       l.duration("ACCESS_TOKEN_TTL", 10*time.Minute),
@@ -93,12 +113,16 @@ func Load(getenv Getenv, readFile ReadFile) (*Config, error) {
 		Argon2MaxConcurrency: l.intRange("ARGON2_MAX_CONCURRENCY", 4, 1, 64),
 		PhotoMaxBytes:        int64(l.intRange("PHOTO_MAX_BYTES", 10<<20, 1<<20, 25<<20)),
 	}
+	c.PublicBaseURLDefault = strings.TrimSpace(l.getenv("PUBLIC_BASE_URL")) == ""
 	c.DatabaseURL = l.databaseURL()
-	c.JWTSecret = l.secret("JWT_SECRET", true)
+	// Optional: without it the API loads or creates DataDir/jwt_secret (cmd/api).
+	c.JWTSecret = l.secret("JWT_SECRET", false)
 	c.JWTSecretPrevious = l.secret("JWT_SECRET_PREVIOUS", false)
 	c.TrustedProxies = l.prefixes("TRUSTED_PROXIES")
 	c.LogLevel = l.logLevel("LOG_LEVEL")
 	c.WebDir = l.str("WEB_DIR", "")
+	c.DataDir = l.str("DATA_DIR", "/data")
+	c.MigrateOnStart = l.boolean("MIGRATE_ON_START", true)
 	// Browsers drop Secure cookies on plain-HTTP origins (LAN test servers); default to Secure
 	// exactly when the public address is HTTPS. AUTH_COOKIE_SECURE overrides it.
 	// The scheme is compared case-insensitively, like url.Parse in the validation below.
@@ -148,6 +172,11 @@ func (c *Config) Warnings() []string {
 		out = append(out, "TRUSTED_PROXIES is empty: X-Forwarded-For is ignored. This is right when clients "+
 			"connect directly; behind a reverse proxy set it to the proxy's address range.")
 	}
+	if c.Env == "production" && c.PublicBaseURLDefault {
+		out = append(out, "PUBLIC_BASE_URL is not set: the instance serves plain HTTP. For access from the internet "+
+			"put a TLS reverse proxy in front of it and set PUBLIC_BASE_URL to its https:// address "+
+			"(README, \"Running a server for real users\").")
+	}
 	if u, err := url.Parse(c.PublicBaseURL); err == nil && c.Env == "production" && u.Scheme == "http" {
 		if host := u.Hostname(); host != "localhost" && host != "127.0.0.1" && host != "::1" {
 			out = append(out, "PUBLIC_BASE_URL uses plain http: passwords and tokens cross the network unencrypted. "+
@@ -170,6 +199,8 @@ func (c *Config) LogValue() slog.Value {
 		slog.String("dormitory_creation", c.DormitoryCreation),
 		slog.Int("trusted_proxies", len(c.TrustedProxies)),
 		slog.Bool("jwt_previous_key", len(c.JWTSecretPrevious) > 0),
+		slog.String("data_dir", c.DataDir),
+		slog.Bool("migrate_on_start", c.MigrateOnStart),
 	)
 }
 
@@ -190,12 +221,18 @@ func (l *loader) str(name, def string) string {
 	return def
 }
 
-func (l *loader) required(name string) string {
-	v := strings.TrimSpace(l.getenv(name))
-	if v == "" {
-		l.fail("%s is required", name)
+func (l *loader) boolean(name string, def bool) bool {
+	switch strings.ToLower(strings.TrimSpace(l.getenv(name))) {
+	case "":
+		return def
+	case "true", "1", "yes":
+		return true
+	case "false", "0", "no":
+		return false
+	default:
+		l.fail("%s must be true or false", name)
+		return def
 	}
-	return v
 }
 
 // value returns NAME, or the content of the file named by NAME_FILE.
@@ -229,20 +266,26 @@ func (l *loader) databaseURL() string {
 	if v := l.value("DATABASE_URL"); v != "" {
 		return v
 	}
-	host := strings.TrimSpace(l.getenv("DB_HOST"))
-	if host == "" {
-		l.fail("DATABASE_URL or DB_HOST/DB_USER/DB_NAME/DB_PASSWORD(_FILE) is required")
-		return ""
-	}
-	user := l.required("DB_USER")
-	name := l.required("DB_NAME")
+	host := l.str("DB_HOST", DefaultDBHost)
+	user := l.str("DB_USER", DefaultDBUser)
+	name := l.str("DB_NAME", DefaultDBName)
 	password := l.value("DB_PASSWORD")
-	if password == "" {
-		l.fail("DB_PASSWORD or DB_PASSWORD_FILE is required")
-	}
 	port := l.str("DB_PORT", "5432")
 	if _, err := strconv.ParseUint(port, 10, 16); err != nil {
 		l.fail("DB_PORT must be a port number")
+	}
+	if strings.HasPrefix(host, "/") {
+		// Unix socket directory: local connection, no TLS; a password is optional (the server
+		// may authenticate socket connections without one, docs/DECISIONS.md T-65).
+		q := url.Values{"host": {host}, "port": {port}, "sslmode": {l.str("DB_SSLMODE", "disable")}}
+		u := url.URL{Scheme: "postgres", User: url.User(user), Path: "/" + name, RawQuery: q.Encode()}
+		if password != "" {
+			u.User = url.UserPassword(user, password)
+		}
+		return u.String()
+	}
+	if password == "" {
+		l.fail("DB_PASSWORD or DB_PASSWORD_FILE is required for a TCP database host")
 	}
 	u := url.URL{
 		Scheme:   "postgres",

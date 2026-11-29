@@ -92,24 +92,29 @@ export function apiError(status: number, code: Schemas["ErrorCode"], requestId =
   return HttpResponse.json({ error: { code, message: code, request_id: requestId } }, { status });
 }
 
+/** Instance metadata; `setup_required` is false by default. */
+export function metaHandler(setupRequired: boolean | (() => boolean) = false) {
+  return http.get(`${API}/meta`, () =>
+    HttpResponse.json({
+      name: "KoliKaja",
+      api_version: "v1",
+      server_version: "0.2.0",
+      license: "AGPL-3.0-only",
+      source_code_url: "https://github.com/madarlevi/kolikaja",
+      setup_required: typeof setupRequired === "function" ? setupRequired() : setupRequired,
+      dormitory_creation: "global_admins",
+      legal: { privacy_policy_url: null, terms_url: null, trademarks_url: null, operator_contact: null },
+      limits: { photo_max_bytes: 1, photo_content_types: [], password_min_length: 12, password_max_length: 128 },
+    }),
+  );
+}
+
 /** Handlers for a signed-in member of one dormitory. */
 export function signedIn(role: Schemas["DormitoryRole"] = "member") {
   return [
     http.get(`${API}/me`, () => HttpResponse.json(user)),
     http.get(`${API}/me/dormitories`, () => HttpResponse.json({ data: [membership(role)] })),
-    http.get(`${API}/meta`, () =>
-      HttpResponse.json({
-        name: "KoliKaja",
-        api_version: "v1",
-        server_version: "0.2.0",
-        license: "AGPL-3.0-only",
-        source_code_url: "https://github.com/madarlevi/kolikaja",
-        dormitory_creation: "global_admins",
-        legal: { privacy_policy_url: null, terms_url: null, trademarks_url: null, operator_contact: null },
-        limits: { photo_max_bytes: 1, photo_content_types: [], password_min_length: 12, password_max_length: 128 },
-      }),
-    ),
   ];
 }
 
-export const server = setupServer();
+export const server = setupServer(metaHandler());
