@@ -66,7 +66,7 @@
     "internal_error": "Szerverhiba történt. Próbáld újra később.",
     "service_unavailable": "A szolgáltatás átmenetileg nem érhető el.",
     "setup_required": "Ez a példány még nincs beállítva. A regisztráció az adminisztrátori fiók létrehozása után nyílik meg.",
-    "setup_host_not_allowed": "A beállítás csak akkor működik, ha a KoliKaját az IP-címével (például http://192.168.0.5:8080), a localhost címen vagy helyi névvel nyitod meg. Nyisd meg így, vagy állítsd be a PUBLIC_BASE_URL értékét a használt címre.",
+    "setup_host_not_allowed": "A beállítás csak akkor működik, ha a KoliKaját az IP-címével (például http://192.168.x.y:8080), a localhost címen vagy helyi névvel nyitod meg. Nyisd meg így, vagy állítsd be a PUBLIC_BASE_URL értékét a használt címre.",
     "setup_completed": "Az adminisztrátori fiók már létezik. Jelentkezz be. Ha nem te hoztad létre, akkor valaki más: állítsd le a szervert, töröld az adatait a docker compose down -v paranccsal, és indítsd újra."
   },
   "validation": {
