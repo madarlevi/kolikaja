@@ -19,19 +19,24 @@ One server can host many dormitories. Menus, ratings and other content of a dorm
 visible only to its members, and the server checks membership on every request; public
 dormitories appear in the directory with their name and description.
 
-This repository holds the Go API, the database migrations, the Docker Compose setup, the
-OpenAPI contract and the documentation. The apps live in separate repositories:
+This repository holds the Go API, the web app, the database migrations, the Docker Compose
+setup, the OpenAPI contract and the documentation. One container serves the web app and the
+API on **one port**, like most self-hosted applications: open it in a browser, or point the mobile apps
+at the same address. The mobile apps live in separate repositories:
 
 - **Android**: [madarlevi/kolikaja-android](https://github.com/madarlevi/kolikaja-android)
 - **iOS**: [madarlevi/kolikaja-ios](https://github.com/madarlevi/kolikaja-ios) (no app yet)
 
 > **Status: early preview (0.x).** It is not ready for production use. What works today:
-> accounts (register, log in, sessions with refresh-token rotation, log out), the dormitory
-> directory, joining public dormitories, daily and weekly menus, menu entry for moderators,
-> meal details, ratings, recommendations and meal statistics. Comments, photos, invitations,
-> moderation, announcements, the web app and the iOS app come in later versions. Other
-> operations in the [API contract](docs/api/openapi.yaml) answer `404` until they are
-> implemented.
+> the web app (Hungarian and English, dark and light theme), accounts (register, log in,
+> sessions with refresh-token rotation, log out), the dormitory directory, joining public
+> dormitories and joining with invitation codes, daily and weekly menus, meal details, ratings,
+> recommendations and meal statistics, and dormitory administration in the web app (weekly menu
+> editor, meal categories, members and roles, invitation codes, API keys, dormitory settings).
+> Menus normally arrive from the dormitory's own menu application through the
+> [menu integration API](docs/integration/menu-api.md). Comments, photos, moderation,
+> announcements, notifications and the iOS app come in later versions. Other operations in the
+> [API contract](docs/api/openapi.yaml) answer `404` until they are implemented.
 
 ## Quick start (Docker)
 
@@ -49,11 +54,15 @@ You don't need a `.env` file and there are no default passwords. On the first st
 `db-secrets` and `app-secrets` Docker volumes. Every installation gets its own values, they are
 never printed, and later starts reuse them.
 
-The API listens on `http://127.0.0.1:8080`, so only this computer (and the Android emulator)
-can reach it. To test with a phone on the same Wi-Fi, start it with
-`HTTP_BIND=0.0.0.0 docker compose up -d` (see [Testing with the Android app](#testing-with-the-android-app)).
+Open **http://localhost:8080** in a browser: that is the web app. The same port serves the API
+under `/api/v1` for the mobile apps and integrations. Nothing else is published.
 
-Check that the API is running:
+The server listens on `127.0.0.1:8080`, so only this computer (and the Android emulator) can
+reach it. To use it from a phone or another computer on the same Wi-Fi, start it with
+`HTTP_BIND=0.0.0.0 docker compose up -d` and open `http://<your computer's LAN IP>:8080`
+(see [Testing with the Android app](#testing-with-the-android-app)).
+
+Check that it is running:
 
 ```sh
 curl http://localhost:8080/readyz      # {"status":"ok","checks":{"database":"ok"}}
@@ -62,21 +71,14 @@ curl http://localhost:8080/api/v1/meta # instance information
 
 The stack has four services: `secrets-init` (one-shot), `postgres` (PostgreSQL 17, not
 reachable from outside), `migrate` (one-shot, applies the database migrations) and `api`
-(port 8080).
+(the web app and the API, port 8080).
 
 ### First user, administrator and demo data
 
-1. Register an account in the Android app (see below) or with curl:
+1. Open http://localhost:8080 and register an account (**Regisztráció**). Passwords need at
+   least 12 characters. The Android app works as well.
 
-   ```sh
-   curl -X POST http://localhost:8080/api/v1/auth/register \
-     -H 'Content-Type: application/json' \
-     -d '{"email":"you@example.com","password":"choose a long password","display_name":"Your Name"}'
-   ```
-
-   Passwords need at least 12 characters.
-
-2. Optionally make that account a global administrator (it can then create dormitories):
+2. Make that account a global administrator, so it can create dormitories:
 
    ```sh
    docker compose exec api /app/admin promote --email you@example.com
@@ -89,9 +91,32 @@ reachable from outside), `migrate` (one-shot, applies the database migrations) a
    docker compose exec api /app/admin demo-data --owner-email you@example.com
    ```
 
-   Other accounts can find the demo dormitory in the app's dormitory search and join it. The
+   Other accounts can find the demo dormitory in the dormitory search and join it. The
    demo menus are fictional and carry no allergen data. The demo data is never created
    automatically, and running the command again only adds missing menus.
+
+4. Or create your own dormitory in the web app (**Kollégiumok → Új kollégium**). As its
+   administrator you find everything under **Kezelés** (Manage):
+
+   | Tab | What you can do |
+   |---|---|
+   | Heti menü (weekly menu) | Add, correct, publish or unpublish menus and meals, day by day |
+   | Kategóriák (categories) | Meal groups such as Leves, A menü, Desszert, and their order |
+   | Tagok (members) | Search members, change roles (member, moderator, administrator), mark trusted reviewers, remove members |
+   | Meghívók (invitations) | Create invitation codes (`XXXX-XXXX-XXXX-XXXX`, shown once) with expiry and use limit; revoke them |
+   | API-kulcsok (API keys) | Keys for the dormitory's menu application (see below) |
+   | Beállítások (settings) | Name, description, visibility, joining, time zone, rating period; delete the dormitory |
+
+   Moderators see the menu, category and member tabs. Members never see the admin area, and
+   the server enforces every rule again.
+
+### Sending menus from a menu application
+
+The usual way to fill the menu is automatic: the dormitory's menu software sends the week to
+`POST /api/v1/dormitories/{id}/menus/import` with an API key (created under
+**Kezelés → API-kulcsok**, permission `menus:write`). The import is idempotent: sending the same
+week again updates it and keeps the ratings of unchanged dishes. The request format, error codes,
+limits and examples (curl, Python) are in **[docs/integration/menu-api.md](docs/integration/menu-api.md)**.
 
 ## Testing with the Android app
 
@@ -121,9 +146,10 @@ settings:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HTTP_BIND` | `127.0.0.1` | Host address the API port is published on; `0.0.0.0` for the local network |
-| `HTTP_PORT` | `8080` | Host port of the API |
-| `PUBLIC_BASE_URL` | `http://localhost:8080` | Public address of the instance (JWT issuer and audience); `https://` enables HSTS |
+| `HTTP_BIND` | `127.0.0.1` | Host address the port is published on; `0.0.0.0` for the local network |
+| `HTTP_PORT` | `8080` | Host port of the web app and the API |
+| `PUBLIC_BASE_URL` | `http://localhost:8080` | Public address of the instance (JWT issuer and audience, allowed web origin); `https://` enables HSTS and `Secure` cookies |
+| `AUTH_COOKIE_SECURE` | from `PUBLIC_BASE_URL` | Force `true` or `false` for the web session cookies (`Secure`, `__Host-` names) |
 | `INSTANCE_NAME` | `KoliKaja` | Name shown in the apps |
 | `DORMITORY_CREATION` | `global_admins` | `all_users` lets every user create dormitories |
 | `TRUSTED_PROXIES` | empty | CIDR ranges of reverse proxies whose `X-Forwarded-For` header is trusted |
@@ -136,7 +162,7 @@ volumes.
 
 This preview is meant for testing. Before you let real users in:
 
-- **Use HTTPS.** Put a TLS reverse proxy (for example Caddy or nginx) in front of the API, set
+- **Use HTTPS.** Put a TLS reverse proxy (for example Caddy or nginx) in front of port 8080, set
   `PUBLIC_BASE_URL=https://kolikaja.example.org` (your address) and `TRUSTED_PROXIES` to the
   proxy's address range, and keep `HTTP_BIND=127.0.0.1`. Ports published by Docker bypass host
   firewalls such as ufw, so never publish port 8080 on a public interface.
@@ -166,11 +192,13 @@ confirm it with the food provider.
 | Path | Content |
 |---|---|
 | `apps/api/` | Go API (chi, pgx, PostgreSQL 17, golang-migrate); see `apps/api/CLAUDE.md` |
+| `apps/web/` | Web app (React, TypeScript, Vite, Tailwind CSS, TanStack Query); see `apps/web/CLAUDE.md` |
+| `docs/integration/` | Guides for integrations (menu import API) |
 | `apps/api/migrations/` | SQL migrations (embedded into the binaries) |
 | `docs/api/openapi.yaml` | OpenAPI 3.1 contract (the source of truth for the apps) |
 | `docs/api/authz-matrix.md` | Generated authorization matrix, one row per operation |
 | `docs/` | Architecture, decisions, progress, security plan, design |
-| `deploy/` | Dockerfile, optional settings, smoke test |
+| `deploy/` | Dockerfile (builds the web app into the image), optional settings, smoke test |
 
 Common commands (from `apps/api`):
 
@@ -180,11 +208,21 @@ KOLIKAJA_TEST_DATABASE_URL=postgres://user:pass@localhost:5432/kolikaja_test?ssl
   go test -p 1 ./tests/...         # database, authorization and API flow tests
 ```
 
+Web app (from `apps/web`, Node.js 24):
+
+```sh
+npm ci --ignore-scripts
+npm run dev        # http://localhost:5173, proxies /api to a local API on :8080
+npm run lint && npm run typecheck && npm run test && npm run build
+```
+
+To serve a local build from the Go server, set `WEB_DIR=../web/dist` when running `go run ./cmd/api`.
+
 The database tests reset the schema, so they only run against a database whose name ends with
 `_test`, `_ci` or `_it`. CI (GitHub Actions) runs the unit and database tests, golangci-lint,
 gosec, govulncheck, Semgrep, CodeQL, gitleaks, the contract lint, the authorization matrix
-check, the Docker Compose smoke test, an injection payload harness and an OWASP ZAP baseline
-scan.
+check, the web app's lint, typecheck, tests and build, the Docker Compose smoke test, an
+injection payload harness and an OWASP ZAP baseline scan.
 
 ## Security
 
@@ -197,7 +235,8 @@ KoliKaja is free software under the GNU Affero General Public License v3.0 only
 with it over a network, section 13 of the AGPL requires you to offer them its source code;
 `SOURCE_CODE_URL` tells the apps where to find it. If you distribute copies (for example
 container images or binaries), sections 4–6 apply. Third-party components and their licences
-are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md); the web app also serves the
+licences of its bundled components at `/third-party-licenses.txt`.
 
 Copyright (C) 2026 madarlevi.
 

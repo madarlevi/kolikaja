@@ -41,6 +41,7 @@ var (
 	errInvalidToken       = apierror.Unauthorized(apierror.InvalidToken, "The token is invalid or expired.")
 	errSessionRevoked     = apierror.Unauthorized(apierror.SessionRevoked, "The session has ended; log in again.")
 	errAccountBanned      = apierror.ForbiddenCode(apierror.AccountBanned, "This account is banned.")
+	errCSRF               = apierror.ForbiddenCode(apierror.CSRFFailed, "Missing or invalid CSRF token.")
 )
 
 // Register creates an account. It does not log in.
@@ -79,6 +80,16 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) (CurrentUse
 
 // LoginNative checks the credentials and opens a native session.
 func (s *Service) LoginNative(ctx context.Context, req NativeLoginRequest, client ClientInfo) (NativeTokens, error) {
+	return s.login(ctx, req, client, "native")
+}
+
+// LoginWeb checks the credentials and opens a web session; the handler puts the tokens
+// into cookies (docs/ARCHITECTURE.md §4.4).
+func (s *Service) LoginWeb(ctx context.Context, req LoginRequest, client ClientInfo) (NativeTokens, error) {
+	return s.login(ctx, NativeLoginRequest{Email: req.Email, Password: req.Password}, client, "web")
+}
+
+func (s *Service) login(ctx context.Context, req NativeLoginRequest, client ClientInfo, clientType string) (NativeTokens, error) {
 	var v validate.Collector
 	if req.Email == "" || len(req.Email) > 254 {
 		v.Add("email", "invalid_format")
@@ -133,7 +144,7 @@ func (s *Service) LoginNative(ctx context.Context, req NativeLoginRequest, clien
 	ua := truncate(client.UserAgent, 512)
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if err := insertSession(ctx, tx, newSession{
-			ID: sessionID, UserID: creds.ID, ClientType: "native", DeviceLabel: device,
+			ID: sessionID, UserID: creds.ID, ClientType: clientType, DeviceLabel: device,
 			UserAgent: nonEmpty(ua), Network: client.Network, CreatedAt: now, ExpiresAt: sessionExpires,
 		}); err != nil {
 			return err
@@ -151,6 +162,17 @@ func (s *Service) LoginNative(ctx context.Context, req NativeLoginRequest, clien
 
 // RefreshNative rotates a native refresh token (docs/ARCHITECTURE.md §4.3).
 func (s *Service) RefreshNative(ctx context.Context, req NativeRefreshRequest, client ClientInfo) (NativeTokens, error) {
+	return s.refresh(ctx, req.RefreshToken, client, "native", nil)
+}
+
+// RefreshWeb rotates a web refresh token. csrfValid checks the CSRF token against the
+// session before anything changes.
+func (s *Service) RefreshWeb(ctx context.Context, token string, client ClientInfo, csrfValid func(sessionID uuid.UUID) bool) (NativeTokens, error) {
+	return s.refresh(ctx, token, client, "web", csrfValid)
+}
+
+func (s *Service) refresh(ctx context.Context, refreshToken string, client ClientInfo, clientType string, csrfValid func(uuid.UUID) bool) (NativeTokens, error) {
+	req := NativeRefreshRequest{RefreshToken: refreshToken}
 	if l := len(req.RefreshToken); l < 43 || l > 128 {
 		return NativeTokens{}, errInvalidToken
 	}
@@ -171,8 +193,11 @@ func (s *Service) RefreshNative(ctx context.Context, req NativeRefreshRequest, c
 		if err != nil {
 			return err
 		}
-		if row.ClientType != "native" {
+		if row.ClientType != clientType {
 			return errInvalidToken
+		}
+		if csrfValid != nil && !csrfValid(row.SessionID) {
+			return errCSRF
 		}
 		if row.Used {
 			reused = true
@@ -269,6 +294,13 @@ func (s *Service) tokensFor(ctx context.Context, userID, sessionID uuid.UUID, re
 		Session:               SessionInfo{ID: sessionID, ExpiresAt: sessionExpires.UTC()},
 		User:                  user,
 	}, nil
+}
+
+// SessionOf returns the session ID of a validly signed access token (expired tokens are
+// accepted); used to check CSRF tokens that are bound to the session.
+func (s *Service) SessionOf(raw string) (uuid.UUID, bool) {
+	_, sessionID, err := s.tokens.Parse(raw, s.now(), true)
+	return sessionID, err == nil
 }
 
 // Authenticate verifies an access token and the state of its session on every request.

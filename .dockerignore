@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 madarlevi
 #
-# The API image only needs apps/api plus the licence files; everything else stays out of the
-# build context.
+# The image only needs apps/api, apps/web and the licence files; everything else stays out of
+# the build context.
 *
 !LICENSE
 !THIRD_PARTY_LICENSES.md
@@ -10,6 +10,12 @@
 apps/*
 !apps/api/
 apps/api/tmp/
+apps/api/data/
+apps/api/*.log
+!apps/web/
+apps/web/node_modules/
+apps/web/dist/
+apps/web/dev-dist/
 **/.env
 **/.env.*
 **/*.pem

@@ -1,0 +1,433 @@
+{
+  "app": {
+    "home": "KoliKaja – kezdőlap",
+    "tagline": "KoliKaja · nyílt forráskódú kollégiumi menü és értékelés (AGPL-3.0-only)"
+  },
+  "nav": {
+    "skip": "Ugrás a tartalomra",
+    "today": "Ma",
+    "week": "Hét",
+    "admin": "Kezelés",
+    "profile": "Profil",
+    "main": "Fő navigáció",
+    "signedInAs": "Bejelentkezve: {{name}}",
+    "switchDormitory": "Kollégium váltása",
+    "chooseDormitory": "Válassz kollégiumot",
+    "current": "jelenlegi",
+    "joinOrCreate": "Csatlakozás vagy új kollégium"
+  },
+  "state": {
+    "loading": "Betöltés…",
+    "requestId": "Kérésazonosító",
+    "offline": "Nincs internetkapcsolat. A korábban betöltött adatokat látod, a módosítások most nem menthetők."
+  },
+  "action": {
+    "retry": "Újra",
+    "close": "Bezárás",
+    "back": "Vissza",
+    "undo": "Visszavonás",
+    "cancel": "Mégse",
+    "delete": "Törlés",
+    "save": "Mentés",
+    "copy": "Másolás",
+    "copied": "Vágólapra másolva",
+    "loadMore": "Továbbiak betöltése"
+  },
+  "error": {
+    "generic": "Valami hiba történt. Próbáld újra.",
+    "network_error": "Nem sikerült elérni a szervert. Ellenőrizd az internetkapcsolatot.",
+    "bad_request": "Hibás kérés.",
+    "ambiguous_credentials": "Egyszerre többféle bejelentkezés érkezett. Jelentkezz ki, majd be újra.",
+    "unauthenticated": "Be kell jelentkezned.",
+    "invalid_credentials": "Hibás e-mail-cím vagy jelszó.",
+    "invalid_token": "A munkamenet lejárt. Jelentkezz be újra.",
+    "session_revoked": "A munkamenet véget ért. Jelentkezz be újra.",
+    "forbidden": "Ehhez nincs jogosultságod.",
+    "csrf_failed": "A kérést biztonsági okból elutasítottuk. Töltsd újra az oldalt.",
+    "suspended": "A fiókod jelenleg csak olvasható ebben a kollégiumban.",
+    "banned": "Ki vagy tiltva ebből a kollégiumból.",
+    "account_banned": "A fiókod le van tiltva.",
+    "feature_disabled": "Ez a funkció ki van kapcsolva.",
+    "invitation_required": "Ehhez a kollégiumhoz meghívókód kell.",
+    "not_found": "Nem található.",
+    "invitation_invalid": "A meghívókód érvénytelen, lejárt vagy elfogyott.",
+    "conflict": "Ütközés: valaki közben módosította, vagy már létezik.",
+    "already_exists": "Már létezik ilyen.",
+    "already_member": "Már tagja vagy ennek a kollégiumnak.",
+    "already_reported": "Ezt már jelentetted.",
+    "last_admin": "Te vagy az utolsó adminisztrátor. Előbb nevezz ki valaki mást.",
+    "rating_closed": "Erre az ételre most nem lehet értékelést adni.",
+    "upload_missing": "A feltöltés nem található.",
+    "validation_failed": "Néhány mező hibás. Javítsd, majd próbáld újra.",
+    "image_rejected": "A képet nem fogadtuk el.",
+    "payload_too_large": "Túl nagy a kérés.",
+    "unsupported_media_type": "Nem támogatott formátum.",
+    "rate_limited": "Túl sok kérés. Várj egy kicsit, majd próbáld újra.",
+    "internal_error": "Szerverhiba történt. Próbáld újra később.",
+    "service_unavailable": "A szolgáltatás átmenetileg nem érhető el."
+  },
+  "validation": {
+    "required": "Kötelező mező.",
+    "unknown_field": "Ismeretlen mező.",
+    "too_short": "Túl rövid.",
+    "too_long": "Túl hosszú.",
+    "too_small": "Túl kicsi.",
+    "too_large": "Túl nagy.",
+    "out_of_range": "Az engedett tartományon kívül esik.",
+    "invalid_format": "Érvénytelen formátum.",
+    "invalid_value": "Érvénytelen érték.",
+    "not_allowed": "Nem engedélyezett.",
+    "duplicate": "Ismétlődő érték.",
+    "incorrect": "Helytelen.",
+    "too_common": "Ez a jelszó túl gyakori, válassz másikat.",
+    "unsupported_type": "Nem támogatott típus.",
+    "invalid_image": "Érvénytelen kép.",
+    "dimensions_exceeded": "Túl nagy képméret.",
+    "range_too_long": "Túl hosszú időszak."
+  },
+  "auth": {
+    "email": "E-mail-cím",
+    "password": "Jelszó",
+    "passwordHint": "Legalább {{min}} karakter. Egy hosszabb mondat is jó jelszó.",
+    "displayName": "Megjelenített név",
+    "logout": "Kijelentkezés",
+    "login": {
+      "title": "Bejelentkezés",
+      "submit": "Bejelentkezés",
+      "noAccount": "Még nincs fiókod?"
+    },
+    "register": {
+      "title": "Regisztráció",
+      "submit": "Fiók létrehozása",
+      "haveAccount": "Már van fiókod?",
+      "notice": "A megjelenített neved a kollégiumod tagjai számára látható. Az e-mail-címedet nem mutatjuk meg másoknak.",
+      "done": "A fiókod elkészült. Jelentkezz be."
+    }
+  },
+  "dormitory": {
+    "notMember": {
+      "title": "Nem vagy tagja ennek a kollégiumnak",
+      "text": "Lehet, hogy kiléptél, eltávolítottak, vagy a kollégium megszűnt."
+    }
+  },
+  "notFound": {
+    "title": "Az oldal nem található",
+    "text": "Ez a cím nem létezik.",
+    "home": "Vissza a kezdőlapra"
+  },
+  "menu": {
+    "todayAt": "Mai menü · {{name}}",
+    "today": {
+      "empty": "Mára még nincs közzétett menü",
+      "emptyText": "Nézz vissza később, vagy nézd meg a heti menüt."
+    },
+    "openWeek": "Heti menü",
+    "noMenu": "Nincs menü",
+    "noMeals": "Ebben a menüben még nincs étel.",
+    "otherMeals": "Egyéb",
+    "periods": "Étkezések",
+    "days": "A hét napjai",
+    "prevWeek": "Előző hét",
+    "nextWeek": "Következő hét",
+    "period": {
+      "breakfast": "Reggeli",
+      "lunch": "Ebéd",
+      "dinner": "Vacsora",
+      "all_day": "Egész nap"
+    },
+    "status": {
+      "draft": "Piszkozat",
+      "published": "Közzétéve"
+    }
+  },
+  "meal": {
+    "noPhoto": "Még nincs fotó",
+    "photoAlt": "Fotó: {{name}}",
+    "allergens": "Allergének",
+    "allergensUnknown": "A kollégium nem adott meg allergénadatot.",
+    "allergensUnknownShort": "allergének: nincs adat",
+    "allergensNone": "A kollégium szerint nem tartalmaz a 14 fő allergéncsoportból.",
+    "allergenNotice": "Az allergénadatokat a kollégium adja meg. Ételallergia esetén mindig egyeztess a konyhával vagy a szolgáltatóval."
+  },
+  "rating": {
+    "title": "A te értékelésed",
+    "groupLabel": "Értékelés 1-től 5-ig",
+    "prompt": "Koppints egy számra az értékeléshez.",
+    "label": {
+      "1": "Le se menj",
+      "2": "Ha nem vagy éhenhalás szélén, hagyd",
+      "3": "Ehető, ha nincs más",
+      "4": "Amúgy eskü nem olyan szar",
+      "5": "Már határozottan ehetőnek nevezhető"
+    },
+    "saved": "Értékelés mentve: {{value}}",
+    "removed": "Értékelés törölve",
+    "remove": "Értékelés törlése",
+    "notYet": "A tálalás napjától lehet értékelni.",
+    "closed": "Az értékelési idő lejárt.",
+    "closesAt": "Értékelni eddig lehet: {{date}}"
+  },
+  "recommend": {
+    "title": "Ajánlod?",
+    "yes": "Ajánlom",
+    "no": "Nem ajánlom"
+  },
+  "stats": {
+    "title": "Közösségi értékelés",
+    "noRatings": "Még nincs értékelés",
+    "count_one": "{{count}} értékelés",
+    "count_other": "{{count}} értékelés",
+    "fewRatings_one": "{{count}} értékelés (átlag 3-tól látszik)",
+    "fewRatings_other": "{{count}} értékelés (átlag 3-tól látszik)",
+    "recommendShare": "{{percent}} % ajánlja",
+    "recommendCounts": "Ajánlja: {{yes}} · Nem ajánlja: {{no}}",
+    "trusted": "Megbízható értékelők átlaga: {{average}} ({{count}})",
+    "mine": "Te"
+  },
+  "allergen": {
+    "gluten": "Glutén",
+    "crustaceans": "Rákfélék",
+    "eggs": "Tojás",
+    "fish": "Hal",
+    "peanuts": "Földimogyoró",
+    "soybeans": "Szója",
+    "milk": "Tej",
+    "tree_nuts": "Diófélék",
+    "celery": "Zeller",
+    "mustard": "Mustár",
+    "sesame": "Szezámmag",
+    "sulphites": "Kén-dioxid és szulfitok",
+    "lupin": "Csillagfürt",
+    "molluscs": "Puhatestűek"
+  },
+  "role": {
+    "member": "Tag",
+    "moderator": "Moderátor",
+    "admin": "Adminisztrátor"
+  },
+  "user": {
+    "deleted": "Törölt felhasználó"
+  },
+  "dormitories": {
+    "title": "Kollégiumok",
+    "onboarding": "Még nem vagy tagja egy kollégiumnak sem. Írd be a kapott meghívókódot, vagy keress nyilvános kollégiumot.",
+    "members_one": "{{count}} tag",
+    "members_other": "{{count}} tag",
+    "join": "Csatlakozás",
+    "open": "Megnyitás",
+    "inviteOnly": "Csak meghívóval lehet csatlakozni.",
+    "invitation": {
+      "title": "Meghívókód",
+      "code": "Kód",
+      "hint": "Formátum: XXXX-XXXX-XXXX-XXXX. A kis- és nagybetű, a szóköz és a kötőjel nem számít.",
+      "check": "Kód ellenőrzése",
+      "preview": "A kód ehhez a kollégiumhoz szól: {{name}}",
+      "expires": "A kód lejár: {{date}}",
+      "join": "Csatlakozom"
+    },
+    "search": {
+      "title": "Nyilvános kollégiumok",
+      "label": "Keresés név vagy város alapján",
+      "empty": "Nincs találat",
+      "emptyText": "A privát kollégiumok nem jelennek meg a keresésben; oda meghívókóddal lehet bejutni."
+    },
+    "create": {
+      "title": "Új kollégium",
+      "text": "Hozd létre a kollégiumod oldalát. Te leszel az adminisztrátora.",
+      "open": "Kollégium létrehozása",
+      "submit": "Létrehozás"
+    }
+  },
+  "profile": {
+    "dormitories": "Kollégiumaim",
+    "noDormitories": "Még nem vagy tagja egy kollégiumnak sem",
+    "globalAdmin": "Rendszergazda",
+    "trusted": "Megbízható értékelő",
+    "leave": "Kilépés",
+    "leaveTitle": "Kilépsz innen: {{name}}?",
+    "leaveText": "A kollégium menüjét ezután nem látod. Visszalépni meghívókóddal vagy – nyílt kollégiumnál – újra csatlakozva tudsz."
+  },
+  "settings": {
+    "title": "Beállítások",
+    "language": "Nyelv",
+    "switchLanguage": "English",
+    "locale": {
+      "hu": "Magyar",
+      "en": "English"
+    },
+    "themeTitle": "Megjelenés",
+    "themes": {
+      "dark": "Sötét",
+      "light": "Világos"
+    }
+  },
+  "about": {
+    "title": "Névjegy",
+    "copyright": "Copyright (C) 2026 madarlevi",
+    "noWarranty": "A KoliKaja szabad szoftver, amelyet a GNU Affero General Public License 3. verziója (kizárólag ez a verzió, AGPL-3.0-only) szerint terjesztünk; a vonatkozó jog által megengedett mértékben SEMMILYEN GARANCIA nincs rá.",
+    "licenseText": "Licenc (AGPL-3.0-only)",
+    "operator": {
+      "privacy": "Adatvédelmi tájékoztató",
+      "terms": "Felhasználási feltételek",
+      "trademarks": "Védjegyek",
+      "contact": "Üzemeltető elérhetősége"
+    },
+    "version": "verzió: {{version}}",
+    "source": "Forráskód",
+    "thirdParty": "Felhasznált nyílt forráskódú összetevők licencei",
+    "trademark": "Az AGPL a kódra ad licencet, a „KoliKaja” névre nem; a forkokat más néven szívesen látjuk."
+  },
+  "admin": {
+    "title": "Kezelés",
+    "optional": "Nem kötelező.",
+    "saved": "Mentve",
+    "noChanges": "Nincs változás.",
+    "revoke": "Visszavonás",
+    "forbidden": {
+      "title": "Nincs hozzáférésed",
+      "text": "Ezt a részt a kollégium moderátorai és adminisztrátorai használhatják."
+    },
+    "menus": {
+      "title": "Heti menü",
+      "integrationNote": "A menüt általában a kollégium menükezelő alkalmazása küldi be az API-n keresztül. Itt javíthatsz, vagy kézzel vehetsz fel menüt.",
+      "addMenu": "Menü hozzáadása",
+      "editMenu": "Menü szerkesztése",
+      "deleteMenu": "Menü törlése",
+      "deleteMenuText": "A menü és az ételei eltűnnek a tagok elől. Az értékelések nem vesznek el, de nem lesznek láthatók.",
+      "publish": "Közzététel",
+      "unpublish": "Visszavonás",
+      "published": "A menü közzétéve",
+      "unpublished": "A menü visszavonva (piszkozat)",
+      "period": "Étkezés",
+      "menuTitle": "Cím",
+      "note": "Megjegyzés",
+      "status": "Állapot",
+      "addMeal": "Étel hozzáadása",
+      "editMeal": "Étel szerkesztése",
+      "editMealNamed": "{{name}} szerkesztése",
+      "deleteMeal": "Étel törlése",
+      "deleteMealNote": "Az étel törlésével az értékelései sem lesznek láthatók.",
+      "mealName": "Étel neve",
+      "mealDescription": "Leírás",
+      "category": "Kategória",
+      "noCategory": "Nincs kategória",
+      "noCategories": "Kategóriákat a Kategóriák fülön vehetsz fel.",
+      "allergensKnown": "Az allergénadatok ismertek",
+      "allergensKnownHint": "Kapcsold ki, ha nincs adat. Bekapcsolva és üresen hagyva azt jelenti: a 14 csoportból egyiket sem tartalmazza.",
+      "allergenNote": "Allergén-megjegyzés",
+      "position": "Sorrend"
+    },
+    "categories": {
+      "title": "Kategóriák",
+      "text": "A kategóriák (például Leves, A menü, Desszert) csoportosítják az ételeket. A kisebb sorszámú kerül előre.",
+      "add": "Kategória hozzáadása",
+      "edit": "Kategória szerkesztése",
+      "editNamed": "{{name}} szerkesztése",
+      "name": "Név",
+      "positionHint": "0 és 1000 között; a kisebb kerül előre.",
+      "empty": "Még nincs kategória",
+      "emptyText": "Az import automatikusan létrehozza a hiányzó kategóriákat."
+    },
+    "members": {
+      "title": "Tagok",
+      "search": "Keresés név alapján",
+      "role": "Szerepkör",
+      "allRoles": "Minden szerepkör",
+      "roleHint": "Az adminisztrátorok mindent kezelhetnek, a moderátorok a menüt és a tagok megbízható jelölését.",
+      "trusted": "Megbízható értékelő",
+      "trustedHint": "A megbízható értékelők átlaga külön is megjelenik.",
+      "manage": "Kezelés",
+      "remove": "Eltávolítás a kollégiumból",
+      "confirmRemove": "Biztosan eltávolítod?",
+      "empty": "Nincs találat",
+      "you": "te",
+      "joined": "Csatlakozott: {{date}}"
+    },
+    "invitations": {
+      "title": "Meghívók",
+      "text": "A meghívókóddal bárki csatlakozhat tagként. A kódot csak létrehozáskor mutatjuk meg.",
+      "create": "Új meghívó",
+      "label": "Címke",
+      "labelHint": "Csak neked látszik, például: 2. emelet.",
+      "maxUses": "Felhasználások száma",
+      "maxUsesHint": "Üresen hagyva korlátlan.",
+      "days": "Érvényesség (nap)",
+      "showOnce": "Másold ki most: ezt a kódot később nem lehet újra megjeleníteni.",
+      "unlabelled": "Címke nélkül",
+      "uses": "Felhasználva: {{used}} / {{max}}",
+      "expires": "Lejár: {{date}}",
+      "empty": "Még nincs meghívó",
+      "status": {
+        "active": "Aktív",
+        "expired": "Lejárt",
+        "exhausted": "Elfogyott",
+        "revoked": "Visszavonva"
+      }
+    },
+    "apiKeys": {
+      "title": "API-kulcsok",
+      "text": "API-kulccsal a kollégium menükezelő alkalmazása automatikusan beküldheti a heti menüt. A kulcs csak ehhez a kollégiumhoz fér hozzá, és csak a kiválasztott jogokkal.",
+      "endpoint": "Végpont:",
+      "docs": "A pontos formátumot a docs/integration/menu-api.md leírás tartalmazza.",
+      "create": "Új API-kulcs",
+      "name": "Név",
+      "nameHint": "Például: Menükezelő szerver.",
+      "scopes": "Jogosultságok",
+      "days": "Érvényesség (nap, legfeljebb 730)",
+      "rateLimit": "Kérések percenként",
+      "showOnce": "Másold ki most, és tárold biztonságosan a menükezelő alkalmazás titkos beállításai között. A kulcsot később nem lehet újra megjeleníteni.",
+      "expires": "Lejár: {{date}}",
+      "lastUsed_one": "Utoljára használva: {{date}} ({{count}} kérés)",
+      "lastUsed_other": "Utoljára használva: {{date}} ({{count}} kérés)",
+      "neverUsed": "Még nem használták",
+      "empty": "Még nincs API-kulcs",
+      "scope": {
+        "menus:write": "Menük beküldése és módosítása (import).",
+        "menus:read": "Menük olvasása.",
+        "stats:read": "Ételstatisztikák olvasása.",
+        "dormitories:read": "A kollégium adatainak olvasása (későbbi bővítés).",
+        "announcements:write": "Közlemények küldése (későbbi bővítés)."
+      },
+      "status": {
+        "active": "Aktív",
+        "expired": "Lejárt",
+        "revoked": "Visszavonva"
+      }
+    },
+    "settings": {
+      "title": "Beállítások",
+      "general": "Általános",
+      "name": "Név",
+      "slug": "Rövid azonosító",
+      "slugHint": "Kisbetűk, számok és kötőjel, például petofi-kollegium.",
+      "city": "Város",
+      "address": "Cím",
+      "description": "Leírás",
+      "timezone": "Időzóna",
+      "access": "Hozzáférés",
+      "visibility": "Láthatóság",
+      "visibilityHint": "A nyilvános kollégium megjelenik a keresésben; a privát csak meghívóval érhető el.",
+      "visibilities": {
+        "private": "Privát",
+        "public": "Nyilvános"
+      },
+      "joinPolicy": "Csatlakozás",
+      "joinPolicies": {
+        "invite_only": "Csak meghívóval",
+        "open": "Bárki csatlakozhat"
+      },
+      "ratings": "Értékelés",
+      "ratingWindow": "Értékelési idő (nap)",
+      "ratingWindowHint": "Ennyi napig lehet értékelni a menü napja után. Üresen hagyva nincs korlát.",
+      "comments": "Hozzászólások engedélyezése",
+      "photos": "Fotók engedélyezése",
+      "futureHint": "A funkció egy későbbi verzióban érkezik; a beállítás már most menthető.",
+      "customRatingsNote": "Egyéni értékelési skálák egy későbbi verzióban jöhetnek. Jelenleg minden kollégium az egységes 1–5 skálát használja.",
+      "danger": "Veszélyzóna",
+      "delete": "Kollégium törlése",
+      "deleteText": "A kollégium és minden tagsága megszűnik, az API-kulcsok és meghívók érvénytelenné válnak. Ez nem vonható vissza.",
+      "deleteConfirm": "A megerősítéshez írd be a rövid azonosítót: {{slug}}",
+      "deleteFinal": "Végleges törlés"
+    }
+  }
+}

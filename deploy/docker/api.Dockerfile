@@ -2,12 +2,23 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 madarlevi
 #
-# KoliKaja API image: static Go binaries (api, migrate, admin) on distroless "nonroot".
-# Build context: the repository root (see docker-compose.yml).
+# KoliKaja image: static Go binaries (api, migrate, admin) plus the built web app on
+# distroless "nonroot". The api binary serves the web app and /api/v1 on one port
+# (docs/DECISIONS.md T-54). Build context: the repository root (see docker-compose.yml).
 # Base images are pinned by tag; to pin by digest, replace the tag with
 # "<image>@sha256:<digest>" (docker buildx imagetools inspect <image:tag> prints it).
 # The image carries LICENSE, THIRD_PARTY_LICENSES.md and the licence files of every Go
-# module linked into the binaries under /usr/share/doc/kolikaja.
+# module linked into the binaries under /usr/share/doc/kolikaja; the web app serves the
+# licences of its bundled npm packages at /third-party-licenses.txt.
+
+FROM node:24-alpine AS web
+# Same layout as the repository: the build copies ../../LICENSE to dist/LICENSE.txt.
+WORKDIR /src/apps/web
+COPY apps/web/package.json apps/web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --ignore-scripts --no-audit --no-fund
+COPY LICENSE /src/LICENSE
+COPY apps/web/ ./
+RUN npm run build
 
 FROM golang:1.27.4-alpine AS build
 WORKDIR /src
@@ -34,12 +45,14 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     done
 
 FROM gcr.io/distroless/static-debian12:nonroot
-LABEL org.opencontainers.image.title="KoliKaja API" \
+LABEL org.opencontainers.image.title="KoliKaja" \
       org.opencontainers.image.source="https://github.com/madarlevi/kolikaja" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 COPY LICENSE THIRD_PARTY_LICENSES.md /usr/share/doc/kolikaja/
 COPY --from=build /licenses/ /usr/share/doc/kolikaja/licenses/
 COPY --from=build /out/ /app/
+COPY --from=web /src/apps/web/dist/ /app/web/
+ENV WEB_DIR=/app/web
 USER 65532:65532
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --retries=6 CMD ["/app/api", "healthcheck"]

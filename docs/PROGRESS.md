@@ -268,36 +268,103 @@ longer claims an unverified CI result; demo meals carry no invented allergen dat
 visibility, logging, AGPL §13 and §4–6, trademarks and allergen reliability; `SOURCE_CODE_URL` validated;
 go.mod header. Deferred: CI licence policy for dependency review (T-53).
 
+## Session 4 – web app on the same port, menu integration API, dormitory administration (2026-11-28)
+Maintainer request: the Docker setup ships the web frontend from this repository and serves it with the API on
+one port; a second, documented API lets the dormitory's menu application send menus; administrators can edit
+menus in the web app as a fallback; admin panel with weekly menu editor, dormitory settings, members and roles,
+invitation codes; custom ratings maybe later (T-61). Branch `feat/web-admin-integration`. Decisions T-54…T-63.
+- [x] **Contract 0.2.0**: new operation `importMenus` with `MenuImportRequest/Item/Meal/Result`; Redocly valid;
+  authorization matrix 113 operations, **44 `TestAuthz_*` implemented** (17 before), 61 planned.
+- [x] **Web sessions** (ARCHITECTURE §4.4, T-55): `loginWeb`, `refreshWeb`, cookie logout; HttpOnly access and
+  refresh cookies, signed double-submit CSRF token, `Origin` check; refresh tokens bound to their client type.
+- [x] **API keys** (§4.7): create/list/revoke for dormitory administrators, `X-API-Key` authentication,
+  scopes, expiry, per-key rate limit with `Retry-After`, audit actor `api_key`; keys never reach user-only
+  operations (`403`) or other dormitories (`404`).
+- [x] **Menu integration** (T-56): idempotent `importMenus`; guide `docs/integration/menu-api.md`.
+- [x] **Dormitory administration** (T-57): update/delete/leave, members, invitations (preview/redeem), meal
+  categories, menu and meal update/delete; last-administrator protection; credentials revoked with authority.
+- [x] **Web app** `apps/web` (T-59): login, registration, onboarding (invitation code, public directory, create
+  dormitory), today, week, meal detail with one-tap rating + undo and recommendation, profile (dormitories,
+  leave, language, theme, About with licences), admin area (weekly menu editor, categories, members, invitations,
+  API keys, settings incl. deletion); Hungarian default and English; loading/empty/error/offline states.
+- [x] **Single port** (T-54, image and Compose verified by CI run https://github.com/madarlevi/kolikaja/actions/runs/46253064402): the API process serves the web build (`WEB_DIR`); the image builds it in a Node
+  stage; Compose still publishes one port; smoke test extended (web root, SPA fallback, asset caching,
+  licences file, JSON 404 under `/api`, cookie login + CSRF refusal, API-key import twice, key on `/me`).
+- [x] Web licences file generated at build time (T-60); THIRD_PARTY_LICENSES.md section for the web bundle.
+- [x] Docs: README (web app, admin panel, menu integration, configuration), ARCHITECTURE §4.4, §7, §11, §13,
+  §14, DECISIONS T-54…T-63, `deploy/env.example` and Compose (`AUTH_COOKIE_SECURE`).
+- [ ] Deferred (T-62): PWA, Web Locks refresh coordination, `vitest-axe`, photo/comment/notification/profile-edit
+  screens, logo. The main JS chunk is 594 kB (187 kB gzip): performance budget to revisit.
+
+### Security review (2026-11-29, session 4 web sessions, API keys, administration, web app)
+Run by the `security-reviewer` subagent on the uncommitted changes. No critical or high findings.
+
+| Sev | Finding | Resolution |
+|-----|---------|------------|
+| medium | M1 an administrator could demote another administrator (contradicted T-57, §5.2 and the matrix) | Fixed: the equal-or-higher rule applies to administrators too; test now expects 403; ARCHITECTURE §5.2 states it explicitly. |
+| medium | M2 operations that accept API keys had no key cases in their `TestAuthz_*` | Fixed: read, write, other-dormitory, stats-only and instance-key rows for list/create/today/week menus, meal and meal statistics, incl. drafts and null per-user fields. |
+| medium | M3 gaps in authorization and CSRF tests | Fixed: CSRF token of another session, Origin = Host and other port, Secure cookie names, logout without CSRF or cross-site, admin leaving and dormitory deletion revoke keys and codes, moderator on moderator, expired/exhausted/deleted-dormitory codes, key on invitations, invitation 429, suspended administrator, `409 last_admin` via leave; misnamed case fixed. |
+| low | Logout cleared cookies before Origin and CSRF checks | Fixed: same-origin required, cookies cleared only after CSRF passes or for an unusable token. |
+| low | Dormitory administration writes skipped the suspension check | Fixed: suspension checked for dormitory update/delete, members, invitations, API keys; tests. |
+| low | Concurrent demotion/leave could remove the last administrator | Fixed: dormitory row locked (`FOR NO KEY UPDATE`) before counting administrators; leave re-reads the role under the lock. |
+| low | Role checked outside the write transaction for keys and invitations; key auth ignored the creator | Fixed: re-check with `FOR SHARE` in the transaction; keys authenticate only while their creator is an active administrator. |
+| low | JWT key rotation invalidated every CSRF token | Fixed: tokens signed with the key from `JWT_SECRET_PREVIOUS` accepted. |
+| low | Secure flag and Origin scheme weakened by configuration | Fixed: production + https + `AUTH_COOKIE_SECURE=false` stops startup; Secure mode requires https origins in the Host branch. |
+| low | Failed key auth not limited or audited; usage written before the per-key limit | Partly fixed: usage written only for allowed requests. Pre-auth limit and audit of failures recorded in T-63 (1), (2); ARCHITECTURE §4.7 corrected. |
+| low | Local PostgreSQL data directory not ignored | Fixed: `apps/api/data/` and `apps/api/*.log` in `.gitignore` and `.dockerignore`. |
+| info | `WHERE id = $1` alone in import and invitation read-back; nil-dormitory keys; category folding; secrets in the mutation cache; CSRF cookie preference; `safeNext`; `SOURCE_CODE_URL` | Fixed (dormitory condition added; nil-dormitory keys get 404; `EqualFold` everywhere; `gcTime: 0` and reset on close; `__Host-kk_csrf` preferred; origin check in `safeNext`; the URL was already validated as http(s) in session 3). |
+| info | Invitation bucket per user only; DNS rebinding; Radix `<style>` vs CSP; base image digest | Recorded in T-63 (4)–(7). |
+
+Focused re-review of the fixes by the `security-reviewer` subagent (2026-11-29): every finding above confirmed
+fixed, lock order checked by hand (no cycle), verdict "no blocking findings". Three new low findings, all fixed:
+
+| Sev | Finding | Resolution |
+|-----|---------|------------|
+| low | `updateMember`/`removeMember` used the caller's role read before the transaction | Fixed: role re-read under the dormitory lock (`removeMember` now takes the same lock). |
+| low | Keys kept working while their creator was suspended, banned or deleted | Fixed: `AuthenticateKey` also requires an undeleted creator without an active ban or suspension; tests. |
+| low | `HTTPS://` (upper case) disabled Secure cookies, HSTS and the production guard | Fixed: scheme compared case-insensitively once (`PublicHTTPS`); config test cases. |
+| info | Revoke paths without in-transaction role check; no concurrency tests for the locks | Recorded in T-63 (8), (9). |
+
+
+### Legal audit (2026-11-29, session 4) – details in `docs/LEGAL_AUDIT.md`
+Two passes. Fixed: licences file covers dependencies, required peers and injected build-tool code (92 packages,
+allowlist), `LICENSE.txt` served and copied into the image's web stage (high), web legal notice (copyright,
+no-warranty, licence, source, third-party licences, trademark sentence, operator links) on the About section and
+the login/registration pages, `AGPL-3.0-only` wording, headers, THIRD_PARTY_LICENSES.md, T-60, contract wording,
+ignore rules for local database files; image items marked "not verified" until CI runs.
+
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)
 - [~] Auth: register, login, logout, refresh rotation, reuse detection (session 3); sessions list, password change, account deletion open
 - [ ] Users: profile, avatar upload, statistics, reputation, trusted reviewer
-- [~] Dormitories: search, create, get, join and memberships (session 3); update/delete, leave, invitations, settings open
-- [ ] Roles and RBAC (member, moderator, dormitory admin, global admin)
-- [~] Menus and meals: list, create (with meals, categories, allergens, publishing), today, week, meal detail (session 3); update/delete open
+- [x] Dormitories: search, create, get, join, memberships (session 3); update/delete, leave, members, invitations, settings (session 4)
+- [~] Roles and RBAC: member/moderator/admin enforced server-side, role changes and last-admin rule (session 4); global admin endpoints open
+- [x] Menus and meals: list, create, today, week, meal detail (session 3); get/update/delete, meals, categories, import API (session 4)
 - [x] Ratings (1–5, one active per user per meal, DB unique constraint, distribution) (session 3)
 - [ ] Comments (pagination, edit/delete own, moderator delete, reports)
 - [ ] Photos (MinIO, presigned upload, validation, moderator removal)
 - [x] Recommendations (separate from rating) (session 3)
 - [ ] Moderation (reports, review queue, suspension, audit log)
 - [ ] In-app notifications
-- [ ] API keys for server-to-server (hashed, scoped, expiring, rate limited)
-- [~] Rate limiting and security headers (session 3); CORS/CSRF with the web app
-- [~] Authorization tests for cross-dormitory access: 17 of 70 dormitory-scoped operations (session 3)
+- [x] API keys for server-to-server (hashed, scoped, expiring, rate limited) – dormitory keys (session 4); instance service keys open
+- [x] Rate limiting and security headers (session 3); web cookies, CSRF and Origin check (session 4); CORS stays off (same origin)
+- [~] Authorization tests for cross-dormitory access: 44 of 71 dormitory-scoped operations (17 in session 3, 27 in session 4), including API-key cases
 
 ## Phase 3 – Infrastructure
 - [x] API Dockerfile (non-root, multi-stage) – session 3, CI run https://github.com/madarlevi/kolikaja/actions/runs/46150503881
-- [ ] Web Dockerfile
+- [x] Web build inside the single image (T-54, session 4; replaces a separate web Dockerfile) – CI run https://github.com/madarlevi/kolikaja/actions/runs/46253064402
 - [x] docker-compose.yml with PostgreSQL, migrations job, generated secrets, health checks, restart policies, volumes – session 3 (MinIO comes with photos), CI run https://github.com/madarlevi/kolikaja/actions/runs/46150503881
 - [x] Optional settings template without secrets: `deploy/env.example` (T-46; a root `.env.example` is blocked by the agent's settings)
 - [ ] Backup and restore scripts
 
 ## Phase 4 – Web application
-- [ ] Project setup (Vite, React, TypeScript, Tailwind, React Router, TanStack Query)
-- [ ] i18n with Hungarian default and English
-- [ ] Pages 1–13 from SPEC §7
-- [ ] PWA installation
-- [ ] Tests
+- [x] Project setup (Vite, React, TypeScript, Tailwind, React Router, TanStack Query) – session 4
+- [x] i18n with Hungarian default and English (key parity test) – session 4
+- [~] Pages from SPEC §7: home/today, meal details, ratings, weekly menu, dormitory discovery, my dormitories,
+  profile (read-only), settings (language, theme), authentication, dormitory administration (session 4);
+  photo gallery, comments, notifications, profile editing, global administration open
+- [ ] PWA installation (T-62)
+- [x] Tests: Vitest + Testing Library + MSW (23 tests: i18n, rating control, API client, routes and data states) – session 4
 
 ## Phase 5 – Android application
 Moved to madarlevi/kolikaja-android (D-06); tracked in its `docs/PROGRESS.md`.
@@ -338,6 +405,11 @@ Moved to madarlevi/kolikaja-ios (D-06); tracked in its `docs/PROGRESS.md`.
 11. Review decisions T-30…T-44 (session 2).
 12. Review decisions D-13 and T-45…T-53 (session 3), especially T-46 (secrets generated into Docker volumes
     instead of `.env`), T-52 (statistics only from 3 ratings) and the deferred items of T-53.
+13. Review decisions T-54…T-63 (session 4), especially T-55 (cookies without `Secure` on plain-HTTP test
+    servers, Origin = Host accepted), T-56 (import semantics: meals missing from an import are removed),
+    T-59 (TypeScript 5.9 instead of 7; no schema library), T-61 (custom rating scales not built) and T-63
+    (security items left open, e.g. a dialog's page can scroll because of the strict CSP).
+14. T-30 (Tailwind + Radix UI) is now used by the web app; confirm or ask for a change.
 
 ## Verification log
 | Date | Step | Result |
@@ -373,3 +445,8 @@ Moved to madarlevi/kolikaja-ios (D-06); tracked in its `docs/PROGRESS.md`.
 | 2026-11-28 | CI on PR #3, fixed commit: https://github.com/madarlevi/kolikaja/actions/runs/46150503881 | PASS: 13 jobs green (actionlint, OpenAPI + matrix, Go, database tests incl. 17 `TestAuthz_*` and flow tests on PostgreSQL 17, gitleaks, Semgrep, CodeQL Go, code-scanning gate, dependency review, **Docker image build + `docker compose up` without `.env` + smoke test + hardening checks + payload harness + log check + restart check**, **ZAP baseline**), 2 skipped (web, CodeQL JS). |
 | 2026-11-28 | PR #3 squash-merged as c407249 | Session 3 backend, Compose start and README on `main`. |
 | 2026-11-28 | kolikaja-android PR #2 (Android MVP), final CI run https://github.com/madarlevi/kolikaja-android/actions/runs/46174171402 | PASS: ktlint, detekt, unit tests (incl. MockWebServer refresh test), debug APK, unsigned R8 release build; debug APK artifact uploaded. Squash-merged as f4277b9. |
+| 2026-11-29 | Session 4 local checks after the review fixes, apps/api (Go 1.27.4) | PASS: gofmt, go vet, go test ./... (unit, incl. web app handler, CSRF/Origin/cookie-name and `AUTH_COOKIE_SECURE` tests), golangci-lint v2.15.0 0 issues, gosec v2.30.0 0 issues, govulncheck v1.10.0 no vulnerabilities, Redocly 2.84.0 valid, authorization matrix 113/113, actionlint v1.7.12. |
+| 2026-11-29 | Session 4 database tests on PostgreSQL 17 (embedded, local), after the review fixes | PASS: `go test -p 1 -count=1 ./tests/...` – integration, security, 44 `TestAuthz_*` (27 new; API-key rows also in the session 3 menu and meal tests; suspended administrator, revocation on leave/delete, invitation edge cases), flow tests incl. web cookie session/CSRF (other session, Origin = Host, other port)/rotation/logout (no CSRF, cross-site), API-key import idempotency, admin menu editing, per-key rate limit. |
+| 2026-11-29 | Session 4 web checks (Node 24.13.1, apps/web), after the review and legal fixes | PASS: `npm audit --audit-level=high` 0 vulnerabilities, `npm run lint` 0 warnings, `npm run typecheck`, `npm run test` 26/26, `npm run build` (licences file: 92 packages, `LICENSE.txt` copied), client regenerated from the contract (the CI step compares it). |
+| 2026-11-29 | Session 4 local end-to-end check (re-run after the review fixes): real `api`, `migrate`, `admin` binaries + PostgreSQL 17 + built web app on one port | PASS 26/26: web index with CSP, SPA fallback, immutable assets, licences file, JSON 404 under `/api`, API CSP unchanged, register, demo data, web login (no token in body), cookie names/paths, cookie session, CSRF and foreign-Origin refusals, API key created through the web session, import created then updated idempotently, imported menu visible, key refused on `/me`, refresh rotation, logout. Docker image and Compose: verified by CI only (D-01). |
+| 2026-11-29 | Session 4 CI on PR #5, commit 59fea17: https://github.com/madarlevi/kolikaja/actions/runs/46253064402 | PASS, all 15 checks: Go, database tests (PostgreSQL 17), contract + authorization matrix, web (audit, lint, typecheck, test, build, generated client), Docker image + Compose smoke test (web root, CSP, SPA fallback, licences, `LICENSE.txt`, cookie login + CSRF, API-key import twice, restart with kept volumes), OWASP ZAP baseline on the web root, Semgrep, gitleaks, CodeQL Go + JavaScript, dependency review, security gate, actionlint. Earlier runs on the PR failed and were fixed: smoke-test SIGPIPE and rerun, Semgrep SQL constant and cookie rules, gitleaks false positives (`.gitleaksignore`), CodeQL sanitizer regex in `licenses.mjs`, ZAP warnings from the bundle (T-62). |

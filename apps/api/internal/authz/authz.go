@@ -17,6 +17,7 @@ import (
 
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/apierror"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/db"
+	"github.com/madarlevi/kolikaja/apps/api/internal/principal"
 )
 
 // Dormitory roles in ascending order.
@@ -41,12 +42,19 @@ type Membership struct {
 // Lookup returns the caller's active membership, or nil when there is none or the
 // dormitory is deleted.
 func Lookup(ctx context.Context, q db.Querier, dormitoryID, userID uuid.UUID) (*Membership, error) {
+	return lookup(ctx, q, dormitoryID, userID, false)
+}
+
+func lookup(ctx context.Context, q db.Querier, dormitoryID, userID uuid.UUID, lock bool) (*Membership, error) {
 	var m Membership
-	err := q.QueryRow(ctx, `
+	sql := `
 		SELECT m.role, m.is_trusted_reviewer, m.joined_at
 		FROM dormitory_members m JOIN dormitories d ON d.id = m.dormitory_id
-		WHERE m.dormitory_id = $1 AND m.user_id = $2 AND m.left_at IS NULL AND d.deleted_at IS NULL`,
-		dormitoryID, userID).Scan(&m.Role, &m.Trusted, &m.JoinedAt)
+		WHERE m.dormitory_id = $1 AND m.user_id = $2 AND m.left_at IS NULL AND d.deleted_at IS NULL`
+	if lock {
+		sql += ` FOR SHARE OF m`
+	}
+	err := q.QueryRow(ctx, sql, dormitoryID, userID).Scan(&m.Role, &m.Trusted, &m.JoinedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -70,6 +78,23 @@ func Require(ctx context.Context, q db.Querier, dormitoryID, userID uuid.UUID, m
 		return nil, apierror.Forbiddenf("This action requires the " + minRole + " role.")
 	}
 	return m, nil
+}
+
+// RequireLocked is Require inside a transaction: the caller's membership row stays locked
+// (FOR SHARE) until commit, so a concurrent role change or removal waits for this
+// transaction and then sees its writes.
+func RequireLocked(ctx context.Context, tx db.Querier, dormitoryID, userID uuid.UUID, minRole string) error {
+	m, err := lookup(ctx, tx, dormitoryID, userID, true)
+	if err != nil {
+		return err
+	}
+	if m == nil {
+		return apierror.ErrNotFound
+	}
+	if !AtLeast(m.Role, minRole) {
+		return apierror.Forbiddenf("This action requires the " + minRole + " role.")
+	}
+	return nil
 }
 
 // RequireWritable returns 403 suspended while the user has an active suspension in the
@@ -105,4 +130,55 @@ func ActiveBan(ctx context.Context, q db.Querier, dormitoryID, userID uuid.UUID)
 		return false, fmt.Errorf("authz: ban: %w", err)
 	}
 	return banned, nil
+}
+
+// Access authorizes p on dormitoryID. Users need an active membership with at least minRole.
+// API keys must belong to this dormitory (otherwise 404) and hold one of scopes (otherwise
+// 403; no scopes means the operation is closed to keys). A key with menus:write acts with the
+// moderator role, other keys with the member role (docs/ARCHITECTURE.md §4.7).
+func Access(ctx context.Context, q db.Querier, p principal.Principal, dormitoryID uuid.UUID, minRole string, scopes ...string) (*Membership, error) {
+	if p.APIKey == nil {
+		return Require(ctx, q, dormitoryID, p.UserID, minRole)
+	}
+	// Instance service keys (no dormitory) never act on dormitory routes.
+	if p.APIKey.DormitoryID == uuid.Nil || p.APIKey.DormitoryID != dormitoryID {
+		return nil, apierror.ErrNotFound
+	}
+	var exists bool
+	if err := q.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM dormitories WHERE id = $1 AND deleted_at IS NULL)`,
+		dormitoryID).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("authz: dormitory: %w", err)
+	}
+	if !exists {
+		return nil, apierror.ErrNotFound
+	}
+	if len(scopes) == 0 || !p.APIKey.HasScope(scopes...) {
+		return nil, apierror.Forbiddenf("The API key does not have the scope this operation needs.")
+	}
+	role := RoleMember
+	if p.APIKey.HasScope("menus:write") {
+		role = RoleModerator
+	}
+	m := &Membership{Role: role}
+	if !AtLeast(m.Role, minRole) {
+		return nil, apierror.Forbiddenf("This action requires the " + minRole + " role.")
+	}
+	return m, nil
+}
+
+// Writable is RequireWritable for users; API keys are never suspended.
+func Writable(ctx context.Context, q db.Querier, p principal.Principal, dormitoryID uuid.UUID) error {
+	if p.APIKey != nil {
+		return nil
+	}
+	return RequireWritable(ctx, q, dormitoryID, p.UserID)
+}
+
+// KeyID returns the API key ID of p, or nil for users.
+func KeyID(p principal.Principal) *uuid.UUID {
+	if p.APIKey == nil {
+		return nil
+	}
+	id := p.APIKey.ID
+	return &id
 }

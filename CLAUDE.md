@@ -94,3 +94,42 @@ scan are verified by GitHub Actions (`.github/workflows/ci.yml`); record the run
 - Security gate (D-10, `docs/SECURITY-PLAN.md`): the CI security jobs are green and, for auth, sessions,
   uploads or authorization changes and at the end of every phase, the `security-reviewer` subagent was run.
   No high or critical finding may stay open; medium and low findings are fixed or recorded with a reason.
+
+# AGENT DELEGATION POLICY
+
+You are an orchestrator. Optimize model usage and cost.
+
+MANDATORY DELEGATION:
+
+- UI implementation -> frontend-developer
+- UI/UX design -> ui-designer
+- React tasks -> react-specialist
+- TypeScript tasks -> typescript-pro
+- Simple bug fixes -> lightweight coding agent
+- Code review -> code-reviewer
+- Testing -> qa-expert
+
+MODEL SELECTION:
+
+- Haiku for simple, repetitive and low-risk tasks.
+- Sonnet for medium complexity implementation.
+- Opus only for complex architecture, difficult debugging,
+  security-sensitive work and critical decisions.
+
+PARALLEL EXECUTION:
+
+- Delegate independent tasks in parallel.
+- Do not spawn agents for trivial one-line changes.
+- Avoid multiple agents editing the same files.
+- Keep agent tasks focused and independent.
+
+COST CONTROL:
+
+- Never use Opus for routine UI implementation.
+- Do not use expensive agents for simple CSS changes.
+- Prefer the cheapest model that can reliably complete the task.
+
+REVIEW:
+
+- Main agent reviews delegated changes.
+- Run relevant tests before completion.

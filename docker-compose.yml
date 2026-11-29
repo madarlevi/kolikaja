@@ -6,8 +6,9 @@
 # No .env file is needed. On the first start the "secrets-init" job generates a random
 # database password ("db-secrets" volume) and JWT key ("app-secrets" volume): unique per
 # installation, never printed, kept on later starts. Optional, non-secret settings can be put
-# into a .env file; see deploy/env.example. The API listens on http://127.0.0.1:8080 only;
-# HTTP_BIND=0.0.0.0 makes it reachable from the local network (phone testing).
+# into a .env file; see deploy/env.example. The web app and the API share one port:
+# http://127.0.0.1:8080 (web app at /, API at /api/v1). HTTP_BIND=0.0.0.0 makes it reachable
+# from the local network (phone testing).
 # For a public server put a TLS reverse proxy in front of it (docs/ARCHITECTURE.md §13).
 name: kolikaja
 
@@ -102,6 +103,7 @@ services:
       <<: *db-env
       KOLIKAJA_ENV: ${KOLIKAJA_ENV:-production}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-}
       JWT_SECRET_FILE: /run/kolikaja-secrets/app/jwt_secret
       DORMITORY_CREATION: ${DORMITORY_CREATION:-global_admins}
       INSTANCE_NAME: ${INSTANCE_NAME:-KoliKaja}

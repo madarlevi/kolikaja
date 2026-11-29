@@ -27,6 +27,19 @@ type NativeLoginRequest struct {
 	DeviceLabel *string `json:"device_label"`
 }
 
+// LoginRequest is the contract schema LoginRequest (web login).
+type LoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+}
+
+// AuthSession is the contract schema AuthSession (web login and refresh; tokens are in cookies).
+type AuthSession struct {
+	User                 CurrentUser `json:"user"`
+	Session              SessionInfo `json:"session"`
+	AccessTokenExpiresAt time.Time   `json:"access_token_expires_at"`
+}
+
 // NativeRefreshRequest is the contract schema NativeRefreshRequest.
 type NativeRefreshRequest struct {
 	RefreshToken string `json:"refresh_token"`

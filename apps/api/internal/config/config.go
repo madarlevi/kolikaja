@@ -44,6 +44,12 @@ type Config struct {
 	LogLevel             slog.Level
 	Argon2MaxConcurrency int
 	PhotoMaxBytes        int64
+	// WebDir holds the built web app served on the same port ("" = API only).
+	WebDir string
+	// CookieSecure sets Secure and the __Host-/__Secure- prefixes on web cookies.
+	CookieSecure bool
+	// PublicHTTPS is true when PUBLIC_BASE_URL uses https (any letter case); it enables HSTS.
+	PublicHTTPS bool
 }
 
 // Getenv reads an environment variable; ReadFile reads a secret file. Both are
@@ -92,6 +98,24 @@ func Load(getenv Getenv, readFile ReadFile) (*Config, error) {
 	c.JWTSecretPrevious = l.secret("JWT_SECRET_PREVIOUS", false)
 	c.TrustedProxies = l.prefixes("TRUSTED_PROXIES")
 	c.LogLevel = l.logLevel("LOG_LEVEL")
+	c.WebDir = l.str("WEB_DIR", "")
+	// Browsers drop Secure cookies on plain-HTTP origins (LAN test servers); default to Secure
+	// exactly when the public address is HTTPS. AUTH_COOKIE_SECURE overrides it.
+	// The scheme is compared case-insensitively, like url.Parse in the validation below.
+	c.PublicHTTPS = len(c.PublicBaseURL) >= 8 && strings.EqualFold(c.PublicBaseURL[:8], "https://")
+	c.CookieSecure = c.PublicHTTPS
+	switch strings.ToLower(l.str("AUTH_COOKIE_SECURE", "")) {
+	case "":
+	case "true":
+		c.CookieSecure = true
+	case "false":
+		c.CookieSecure = false
+	default:
+		l.fail("AUTH_COOKIE_SECURE must be true or false")
+	}
+	if c.Env == "production" && c.PublicHTTPS && !c.CookieSecure {
+		l.fail("AUTH_COOKIE_SECURE=false is not allowed in production with an https PUBLIC_BASE_URL (session cookies would lose Secure)")
+	}
 
 	if c.Env != "production" && c.Env != "development" {
 		l.fail("KOLIKAJA_ENV must be production or development")

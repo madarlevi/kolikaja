@@ -220,11 +220,21 @@ a `Mutex`, iOS a single shared refresh `Task`.
 CSRF uses the **signed double-submit cookie** pattern: token = `random.HMAC-SHA256(CSRF_SECRET, sid || random)`.
 Every unsafe cookie-authenticated request (POST, PUT, PATCH, DELETE) must send `X-CSRF-Token` equal to the
 cookie and with a valid HMAC for the session; it is checked in constant time before the handler runs. In
-addition the `Origin` header must match `PUBLIC_BASE_URL` (or `CORS_ALLOWED_ORIGINS`); a missing `Origin`
-or the value `null` is rejected (`403 csrf_failed`). Login has no session yet, so `POST /auth/web/login`
-relies on the `Origin` check plus SameSite. JavaScript never sees access or
-refresh tokens. In development without TLS (`AUTH_COOKIE_SECURE=false`) the `__Host-`/`__Secure-` prefixes are
-dropped because browsers require `Secure` for them.
+addition the `Origin` header must match the origin of `PUBLIC_BASE_URL` **or** the `Host` the request was
+sent to (same-origin requests on a LAN address, T-55); a missing `Origin` or the value `null` is rejected
+(`403 csrf_failed`). Login has no session yet, so `POST /auth/web/login` relies on the `Origin` check plus
+SameSite. JavaScript never sees access or refresh tokens; `loginWeb` and `refreshWeb` return the user and
+session, not tokens. A refresh token issued to a native client is rejected by `refreshWeb` and vice versa.
+The CSRF key is derived from the JWT key (HMAC-SHA256 keyed with `JWT_SECRET` over a fixed label), so no extra
+secret is needed;
+tokens signed with the key derived from `JWT_SECRET_PREVIOUS` stay valid during a key rotation. When cookies are
+`Secure`, the Origin = Host branch accepts only `https` origins. Logout through the cookie session requires a
+same-origin `Origin` (otherwise `403` and no cookie is touched) and clears the cookies only after the CSRF check
+passes or when the token is unusable.
+Cookies are `Secure` (with the `__Host-`/`__Secure-` names) when `PUBLIC_BASE_URL` is `https://`;
+`AUTH_COOKIE_SECURE=true|false` overrides it; `KOLIKAJA_ENV=production` with an `https://` `PUBLIC_BASE_URL`
+and `AUTH_COOKIE_SECURE=false` stops startup. On plain HTTP (LAN tests) the prefixes are dropped
+(`kk_access`, `kk_refresh`, `kk_csrf`) because browsers require `Secure` for them.
 
 ### 4.5 Native apps
 `POST /auth/native/login` and `POST /auth/native/refresh` return tokens in the body. Access token in
@@ -243,13 +253,20 @@ Format `kk_<prefix>_<secret>`: `prefix` = 12 random base32 characters (public, u
 `secret` = 32 random bytes base64url. The base64url secret may itself contain `_`, so the key is split into
 at most three parts at the first two underscores. The full key is shown once; only `SHA-256(full key)` is
 stored and compared in constant time. Keys have scopes, a mandatory expiry (≤ 730 days), revocation, a per-key rate
-limit and batched usage counters; creation, revocation and authentication failures are audit-logged.
+limit and usage counters (`use_count`, `last_used_at`, written only for requests the per-key limit allows, so a
+flood answered with `429` causes no database writes); creation and revocation are audit-logged, failed key
+authentication is logged (warning with the key ID, never the key) but not written to `audit_logs`, because a row per
+failure would itself be a write-amplification vector (T-63). A key authenticates only while its creator is
+still an active administrator of the key's dormitory, has not deleted the account and has no active ban or
+suspension there or instance-wide (defence in depth for the rule below; a suspended administrator cannot keep
+writing through a key).
 - **Dormitory keys** (created by dormitory administrators) act on exactly one dormitory. Scopes:
   `menus:read`, `menus:write`, `stats:read`, `announcements:write`, `dormitories:read`.
 - **Instance service keys** (created by global administrators, `dormitory_id` NULL) may only read the
   public dormitory directory (`dormitories:read`); a database check enforces this.
 An API key never reaches `/me`, `/admin`, ratings, comments, photos, reports or member data, and on
-dormitory routes the key's dormitory must equal the path dormitory, otherwise `404`. Keys never go into
+dormitory routes the key's dormitory must equal the path dormitory, otherwise `404` (instance service keys,
+which have no dormitory, always get `404` there). Keys never go into
 the web, Android or iOS apps. Meal objects returned to keys contain only aggregate statistics; the
 per-user fields are null.
 
@@ -305,7 +322,12 @@ are flagged in `users.is_global_admin`.
 | Create a dormitory | `DORMITORY_CREATION=all_users` | | | ✓ | – |
 
 Nobody can act on a user with an equal or higher role, change their own role or trusted reviewer flag,
-sanction themselves, or see or handle a report about themselves (§10).
+sanction themselves, or see or handle a report about themselves (§10). This includes administrators: one
+administrator cannot demote or remove another; an administrator stops being one only by leaving (refused with
+`409 last_admin` for the last administrator while members remain), and disputes between administrators go to
+a global administrator. Role changes, removals and leaving lock the dormitory row and re-read the
+caller's role under that lock, so concurrent requests cannot leave a dormitory without an administrator or act
+with a role the caller just lost.
 
 ### 5.3 Enforcement layers
 1. **Route**: every tenant resource is under `/dormitories/{dormitoryId}/…`, or the dormitory is derived from
@@ -313,7 +335,10 @@ sanction themselves, or see or handle a report about themselves (§10).
 2. **Service**: `authz.RequireMembership(ctx, principal, dormitoryID, minRole)` runs
    `SELECT role, is_trusted_reviewer FROM dormitory_members m JOIN dormitories d ON d.id = m.dormitory_id
    WHERE m.dormitory_id = $1 AND m.user_id = $2 AND m.left_at IS NULL AND d.deleted_at IS NULL`
-   (index-only via `dormitory_members_active_key`). Write operations also check active sanctions.
+   (index-only via `dormitory_members_active_key`). Write operations also check active sanctions, including
+the dormitory administration writes (dormitory settings and deletion, members, invitations, API keys).
+Creating an invitation or an API key re-checks the caller's administrator membership inside the write
+transaction (`FOR SHARE`), so a concurrent demotion cannot leave a credential behind.
 3. **Query scoping**: every read and write includes the dormitory, e.g.
    `WHERE id = $1 AND dormitory_id = $2 AND deleted_at IS NULL`. `WHERE id = $1` alone is never used on
    tenant tables. Reads of meals and their children (ratings, recommendations, comments, photos, meal
@@ -420,6 +445,13 @@ from storage as soon as a photo is removed. Audit logs are kept `AUDIT_LOG_RETEN
   seven days of an ISO week; `GET …/menus/today` and `GET …/menus/week` compute "today" in the dormitory's
   time zone. Ranges are limited to 31 days.
 - Only published menus are visible to members; moderators and `menus:write` keys can include drafts.
+- **Menu import** (`POST …/menus/import`, T-56): the normal way menus arrive, sent by the dormitory's menu
+  application with a `menus:write` key (or by a moderator). Up to 31 menus in one transaction; each is
+  identified by date and meal period and created or updated; its meals are synchronised by name (case-
+  insensitive: matching meals are updated in place and keep ratings, new names are added, missing ones are
+  soft-deleted); categories are matched by name and created when missing; default status `published`.
+  Guide for integrators: `docs/integration/menu-api.md`. Moderators can also edit menus, meals and
+  categories one by one in the web app.
 - Ratings, recommendations and photo uploads are accepted only when the menu is published, the menu date is
   today or earlier in the dormitory's time zone, and (if `rating_window_days` is set) the window has not
   closed. Otherwise `409 rating_closed`. Comments only require a published menu.
@@ -526,9 +558,14 @@ context timeout, DB statement timeout. Uploads never pass through the API.
 Security headers (API): `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`,
 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`,
 `Cache-Control: no-store` (except image variants), `Strict-Transport-Security` when served over TLS.
-Web (served by Caddy): CSP `default-src 'self'; img-src 'self' blob: data:; connect-src 'self';
-frame-ancestors 'none'; base-uri 'self'; form-action 'self'`, `X-Frame-Options: DENY`,
-`Permissions-Policy` (camera only for self), `Cross-Origin-Opener-Policy: same-origin`. The API also sends `Cross-Origin-Embedder-Policy: require-corp` (T-51).
+Web app (served by the API process from `WEB_DIR`, T-54): the same headers, with CSP
+`default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self';
+connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none';
+form-action 'self'; frame-ancestors 'none'` (no inline scripts: the theme is applied by `/theme.js`),
+`Cache-Control: no-cache` for `index.html` and other files, `public, max-age=31536000, immutable` for the
+content-hashed `/assets/*`. Paths outside `/api/` without a file extension return `index.html` (client-side
+routing); unknown files and unknown `/api/` paths return `404`. `X-Frame-Options: DENY`,
+`Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp` (T-51).
 CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need CORS.
 
 ## 12. API contract and client generation
@@ -555,11 +592,14 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
   From the first release on, released migrations are frozen (CLAUDE.md); schema changes go into new migrations.
 
 ## 13. Deployment topology (phase 3)
-> **Current MVP stack (2026-11-28, T-46):** `docker compose up` starts `secrets-init` (one-shot, API image,
+> **Current stack (2026-11-28, T-46, T-54):** `docker compose up` starts `secrets-init` (one-shot, API image,
 > `/app/admin init-secrets`: random database password and JWT key in the `secrets` volume, no `.env` needed),
-> `postgres` (internal `backend` network only), `migrate` and `api` (publishes `${HTTP_PORT:-8080}` directly, on
-> the `backend` and `edge` networks). MinIO, `minio-init`, the web image and Caddy described below are added with
-> the photo pipeline and the web app; the `.env` + `gen-secrets.sh` flow below is replaced by `secrets-init`.
+> `postgres` (internal `backend` network only), `migrate` and `api`. The image builds the web app in a Node stage
+> and copies it to `/app/web` (`WEB_DIR`); the `api` process serves the web app and `/api/v1` on **one port**
+> (`${HTTP_PORT:-8080}`, published directly, on the `backend` and `edge` networks), like other self-hosted
+> applications. There is no separate `web` service. A TLS reverse proxy in front of that one port is the
+> operator's choice. MinIO and `minio-init` are added with the photo pipeline; the `.env` + `gen-secrets.sh`
+> flow below is replaced by `secrets-init`, and the separate Caddy `web` service below by T-54.
 
 Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
 question in §18), `minio-init` (one-shot: bucket, lifecycle rule, least-privilege user and policy), `migrate`
@@ -575,16 +615,26 @@ The database uses one role owned by the application in this version; splitting i
 a DML-only runtime role is a documented hardening option for phase 3.
 
 ## 14. Clients
-- **Web**: React, TypeScript (strict), Vite, Tailwind, React Router, TanStack Query, i18next (Hungarian
-  default, English), Radix UI primitives, `vite-plugin-pwa` (app shell cached, API responses not cached;
-  offline view shows last data with a stale marker). Auth via cookies only; one refresh in flight across tabs
-  (Web Locks API). Dark mode default.
+- **Web** (`apps/web`, built into the API image): React 19, TypeScript (strict), Vite, Tailwind CSS 4,
+  React Router, TanStack Query, i18next (Hungarian default, English), Radix UI primitives, Lucide icons,
+  self-hosted Inter. Typed client generated with `openapi-typescript` and called through `openapi-fetch`
+  (`src/api/client.ts` is the only HTTP code). Auth via cookies only: the client echoes the readable CSRF
+  cookie in `X-CSRF-Token` on unsafe requests and, on `401`, runs one shared `refreshWeb` and retries once;
+  a failed refresh shows the login page with a same-app return path. Routes: `/login`, `/register`,
+  `/dormitories` (invitation code, public directory, create), `/profile`, `/d/{id}` (today), `/d/{id}/week`,
+  `/d/{id}/meals/{mealId}`, `/d/{id}/admin/{menus,categories,members,invitations,api-keys,settings}` (lazy
+  loaded; tabs hidden by role, every rule enforced by the server). Every view has loading, empty, error
+  (retry, request ID) and offline states. Dark mode default; a light system preference is respected on the
+  first visit. PWA (service worker, manifest) and the Web Locks refresh coordination are not built yet
+  (PROGRESS open items).
 - **Android** (madarlevi/kolikaja-android, its own `docs/ARCHITECTURE.md`): Kotlin, Compose, Material 3,
   Retrofit + kotlinx.serialization, Keystore-backed token storage, minSdk 26.
 - **iOS** (madarlevi/kolikaja-ios, its own `docs/ARCHITECTURE.md`): SwiftUI, minimum iOS 17 with
   `@Observable`, URLSession async/await, Keychain token storage.
 - All clients: the server URL is configurable (any compatible self-hosted instance), an About / Legal screen
-  shows the copyright, the AGPL notice, `source_code_url` from `GET /meta` and a link to `TRADEMARKS.md`.
+  shows the copyright, the AGPL notice, `source_code_url` from `GET /meta` and a trademark notice (the web
+  app: "the AGPL licenses the code, not the name"); the link to `TRADEMARKS.md` is added when that file exists
+  (phase 7).
   The UI direction for all clients is `docs/DESIGN.md`.
 
 ## 15. Logging, privacy and telemetry

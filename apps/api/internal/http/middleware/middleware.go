@@ -197,41 +197,11 @@ func SecurityHeaders(hsts bool) func(http.Handler) http.Handler {
 	}
 }
 
-// Authenticator verifies a bearer token and returns the principal.
-type Authenticator interface {
-	Authenticate(ctx context.Context, token string) (principal.Principal, error)
-}
-
-// Authenticate requires exactly one credential: a bearer token. API keys and web cookies
-// are not enabled in this version; sending more than one credential type is rejected
-// (docs/ARCHITECTURE.md §4.6).
-func Authenticate(auth Authenticator, logger *slog.Logger) func(http.Handler) http.Handler {
-	return func(next http.Handler) http.Handler {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			token, err := BearerToken(r)
-			if err != nil {
-				apierror.Write(w, r, logger, err)
-				return
-			}
-			p, err := auth.Authenticate(r.Context(), token)
-			if err != nil {
-				apierror.Write(w, r, logger, err)
-				return
-			}
-			next.ServeHTTP(w, r.WithContext(principal.With(r.Context(), p)))
-		})
-	}
-}
-
 // BearerToken extracts the bearer token and enforces the one-credential rule.
 func BearerToken(r *http.Request) (string, error) {
 	authz := r.Header.Get("Authorization")
-	hasKey := r.Header.Get("X-API-Key") != ""
-	if authz != "" && hasKey {
+	if authz != "" && r.Header.Get("X-API-Key") != "" {
 		return "", apierror.New(http.StatusBadRequest, apierror.AmbiguousCredentials, "Send only one kind of credential.")
-	}
-	if hasKey {
-		return "", apierror.Unauthorized(apierror.Unauthenticated, "API keys are not enabled on this server yet.")
 	}
 	scheme, token, ok := strings.Cut(authz, " ")
 	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" || len(token) > 4096 {
