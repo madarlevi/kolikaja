@@ -1,7 +1,16 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (C) 2026 madarlevi
 #
-# KoliKaja – one-command start:   docker compose up -d --build
+# KoliKaja – one-command start: put this file in an empty folder and run
+#
+#   docker compose up -d
+#
+# Compose pulls the image that GitHub Actions builds from this repository
+# (ghcr.io/madarlevi/kolikaja, linux/amd64 and linux/arm64). KOLIKAJA_VERSION picks the tag:
+# "latest" (default, the newest release), a release such as "0.2.0", or "edge" (the main
+# branch). Update: docker compose pull && docker compose up -d.
+# To build the image from a clone of this repository instead:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 #
 # No .env file is needed. On the first start the "secrets-init" job generates a random
 # database password ("db-secrets" volume) and JWT key ("app-secrets" volume): unique per
@@ -13,12 +22,7 @@
 name: kolikaja
 
 x-api-image: &api-image
-  image: kolikaja-api:local
-  build:
-    context: .
-    dockerfile: deploy/docker/api.Dockerfile
-    args:
-      VERSION: ${KOLIKAJA_VERSION:-dev}
+  image: ghcr.io/madarlevi/kolikaja:${KOLIKAJA_VERSION:-latest}
 
 x-hardening: &hardening
   read_only: true

@@ -353,14 +353,21 @@ jobs:
     if: needs.detect.outputs.compose == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      # Build the image of this commit instead of pulling the published one (T-64).
+      COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Validate the Compose file
-        run: docker compose config --quiet
-      - name: Start the stack exactly as the README says (no .env file)
+      - name: Validate the Compose files
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          docker compose config --quiet
+          # The standalone file pulls the published image and needs nothing from the repository.
+          docker compose -f docker-compose.yml config --format json | jq -e '[.services[] | select(.build != null)] | length == 0' >/dev/null
+      - name: Start the stack like the README (no .env file), with the image built from this commit
         run: |
           test ! -e .env
           docker compose up -d --build
@@ -417,6 +424,8 @@ jobs:
     if: needs.detect.outputs.compose == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
