@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 madarlevi -->
+<html lang="hu" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KoliKaja – kollégiumi étlap és közösségi értékelés</title>
+<meta name="description" content="Ingyenes, nyílt forráskódú, saját szerveren futó kollégiumi étlap: mai és heti menü, egykoppintásos értékelés, közösségi átlag.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0E1116">
+<link rel="canonical" href="https://madarlevi.github.io/kolikaja/">
+<link rel="alternate" hreflang="hu" href="https://madarlevi.github.io/kolikaja/">
+<link rel="alternate" hreflang="en" href="https://madarlevi.github.io/kolikaja/en/">
+<link rel="alternate" hreflang="x-default" href="https://madarlevi.github.io/kolikaja/">
+<meta property="og:title" content="KoliKaja – kollégiumi étlap és közösségi értékelés">
+<meta property="og:description" content="Ingyenes, nyílt forráskódú, saját szerveren futó kollégiumi étlap: mai és heti menü, egykoppintásos értékelés, közösségi átlag.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="hu_HU">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:url" content="https://madarlevi.github.io/kolikaja/">
+<meta property="og:image" content="assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A KoliKaja kezdőlapja demó adatokkal.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/site.css">
+<script src="assets/theme-init.js"></script>
+<script src="assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Ugrás a tartalomra</a>
+<header class="site-header">
+  <div class="wrap header-in">
+    <a class="logo" href="./" aria-label="KoliKaja"><svg class="logo-mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="var(--accent)"/><g transform="translate(4 4) scale(0.667)" fill="none" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></g></svg><span class="logo-text"><span>Koli</span><span class="kaja">Kaja</span></span></a>
+    <nav class="nav" aria-label="Főmenü">
+      <a href="#funkciok">Funkciók</a>
+      <a href="#telepites">Telepítés</a>
+      <a href="#kozosseg">Közösség</a>
+    </nav>
+    <div class="header-tools">
+      <div class="langs" role="group" aria-label="Nyelv">
+        <a href="./" hreflang="hu" lang="hu" aria-current="true">HU</a>
+        <a href="en/" hreflang="en" lang="en">EN</a>
+      </div>
+      <button type="button" class="icon-btn" id="theme-toggle" aria-label="Világos/sötét téma" aria-pressed="false" hidden><svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+      <a class="gh-link" href="https://github.com/madarlevi/kolikaja" rel="noopener">GitHub<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
+    </div>
+  </div>
+</header>
+<main id="main">
+
+<section class="hero" id="top" aria-labelledby="h1">
+  <div class="wrap grid hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow">Kollégiumi étlap, közösségi értékeléssel</p>
+      <h1 id="h1">Mi van ma a menzán? Majd megmondja a kollégium.</h1>
+      <p class="lead">A KoliKaja megmutatja a mai és a heti étlapot, te pedig egy koppintással értékelheted az ételeket. Ingyenes, nyílt forráskódú, és a saját szervereden fut.</p>
+      <div class="btns">
+        <a class="btn btn-primary" href="#telepites">Telepítés</a>
+        <a class="btn btn-outline" href="https://github.com/madarlevi/kolikaja" rel="noopener">Forráskód a GitHubon<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
+      </div>
+      <p class="muted small">Ingyenes, nyílt forráskódú (AGPL-3.0-only), a saját szervereden fut.</p>
+    </div>
+    <figure class="shot hero-shot">
+      <img src="assets/screenshots/today-desktop.png" width="1440" height="900" alt="A KoliKaja kezdőlapja: a mai étlap ételkártyái átlagos értékeléssel és az értékelések számával." fetchpriority="high" class="only-wide">
+      <img src="assets/screenshots/today-phone.png" width="780" height="1688" alt="A mai étlap telefonon, két oszlopos ételkártyákkal." loading="lazy" class="only-narrow phone-img">
+      <figcaption>Demó adatokkal.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section alt-bg" id="ertekeles" aria-labelledby="rating-h">
+  <div class="wrap">
+    <div class="center-head">
+      <h2 id="rating-h">Öt fokozat, egy koppintás</h2>
+      <p class="lead">Nincs űrlap, nincs megerősítő ablak: koppintasz, és kész. Ha meggondolod magad, visszavonhatod.</p>
+    </div>
+    <div class="grid two">
+      <div>
+        <ol class="rating-list">
+      <li class="rating-row"><span class="badge badge-1">1</span><span class="rating-text"><span class="rating-label">Le se menj</span></span></li>
+      <li class="rating-row"><span class="badge badge-2">2</span><span class="rating-text"><span class="rating-label">Ha nem vagy éhenhalás szélén, hagyd</span></span></li>
+      <li class="rating-row"><span class="badge badge-3">3</span><span class="rating-text"><span class="rating-label">Ehető, ha nincs más</span></span></li>
+      <li class="rating-row"><span class="badge badge-4">4</span><span class="rating-text"><span class="rating-label">Amúgy eskü nem olyan szar</span></span></li>
+      <li class="rating-row"><span class="badge badge-5">5</span><span class="rating-text"><span class="rating-label">Már határozottan ehetőnek nevezhető</span></span></li>
+        </ol>
+        <p class="muted rating-note"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg><span>A közösség átlaga mindig látszik, mellette azzal, hogy hányan értékeltek. Ajánlhatod vagy lebeszélhetsz egy ételt.</span></p>
+      </div>
+      <figure class="shot">
+        <img src="assets/screenshots/meal-desktop.png" width="1440" height="900" alt="Egy étel részletei: az öt fokozatú értékelés, a közösségi átlag és az ajánlások." loading="lazy" class="only-wide">
+        <img src="assets/screenshots/meal-phone.png" width="780" height="1688" alt="Egy étel részletei telefonon, az értékelősávval." loading="lazy" class="only-narrow phone-img">
+        <figcaption>Demó adatokkal.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="funkciok" aria-labelledby="features-h">
+  <div class="wrap">
+    <div class="center-head"><h2 id="features-h">Funkciók</h2></div>
+
+    <div class="grid two feature">
+      <div class="feature-text">
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>Ma és az egész hét</h3>
+        <p>Nyisd meg, és már látod a mai étlapot. Egy lépéssel odébb ott a heti nézet is. Több kollégiumot is követhetsz egy szerveren.</p>
+        <ul class="ticks"><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Mai és heti étlap</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Kollégiumonként külön étlap és közösség</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Magyar és angol felület, sötét és világos téma</span></li></ul>
+      </div>
+      <figure class="shot">
+        <img src="assets/screenshots/week-desktop.png" width="1440" height="900" alt="A heti étlap napválasztóval és az ételek kompakt listájával." loading="lazy">
+        <figcaption>Heti étlap. Demó adatokkal.</figcaption>
+      </figure>
+    </div>
+
+    <div class="grid two feature reverse">
+      <div class="feature-text">
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Átlag, mindig a darabszámmal</h3>
+        <p>Minden ételnél látod a közösség átlagát és azt is, hány értékelésből jön ki. Szám nélkül sosem mutatunk átlagot.</p>
+        <ul class="ticks"><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Átlag és értékelések száma</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Ajánlom, nem ajánlom</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Egy koppintásos értékelés</span></li></ul>
+      </div>
+      <figure class="shot phone-shot">
+        <img src="assets/screenshots/today-phone.png" width="780" height="1688" alt="A mai étlap telefonon, két oszlopos ételkártyákkal." loading="lazy" class="phone-img">
+        <figcaption>Mai étlap telefonon. Demó adatokkal.</figcaption>
+      </figure>
+    </div>
+
+    <div class="feature">
+      <div class="feature-text feature-wide">
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>A te szervered, a te adataid</h3>
+        <p>A KoliKaja nem küld telemetriát, nem követ, és nem tölt be semmit külső szolgáltatásokból: az adatok a te szervereden maradnak.</p>
+      </div>
+      <ul class="cards three">
+        <li class="card"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></svg><p>Saját szerver: egyetlen Docker-konténer és egy adatbázis.</p></li>
+        <li class="card"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><p>Nincs követés: a KoliKaja semmit nem küld máshová.</p></li>
+        <li class="card"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><p>Magyarul először: a felület magyar, angolul is elérhető.</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section alt-bg" id="kollegium-admin" aria-labelledby="admin-h">
+  <div class="wrap">
+    <div class="grid two feature">
+      <figure class="shot admin-shot">
+        <img src="assets/screenshots/admin-menu-desktop.png" width="1440" height="900" alt="A kollégiumi adminfelület heti étlap-szerkesztője." loading="lazy">
+        <figcaption>Heti étlap-szerkesztő. Demó adatokkal.</figcaption>
+      </figure>
+      <div class="feature-text">
+        <h2 id="admin-h">Kollégiumi adminfelület</h2>
+        <p>Az étlapot a böngészőben is szerkesztheted. A tagokat, szerepköröket és meghívókódokat is itt kezeled.</p>
+        <ul class="chips">
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg><span>Heti étlap-szerkesztő</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><span>Kategóriák</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Tagok és szerepkörök</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Meghívókódok</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg><span>API-kulcsok</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></svg><span>Beállítások</span></li>
+        </ul>
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>Az étlap magától megérkezhet</h3>
+        <p>Ha a kollégium étlapkészítő programja tud HTTP-t, a hét étlapját beküldheti a KoliKaja menü-integrációs API-jának. API-kulccsal, kézi munka nélkül.</p>
+        <p><a href="https://github.com/madarlevi/kolikaja/blob/main/docs/integration/menu-api.md" rel="noopener">Integrációs útmutató<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="appok" aria-labelledby="apps-h">
+  <div class="wrap">
+    <div class="center-head"><h2 id="apps-h">Böngészőben és telefonon</h2></div>
+    <ul class="cards three">
+      <li class="card app"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><p><strong>Webalkalmazás.</strong> A telepített szerver címén azonnal használható.</p><p><span class="chip-status">Elérhető</span></p></li>
+      <li class="card app"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><p><strong>Android.</strong> Teszt- és hibakereső (debug) buildek jelenleg a GitHub Actionsből tölthetők le (GitHub-fiók kell hozzá), áruházi kiadás nincs.</p><p><span class="chip-status">Tesztverzió</span></p><p><a href="https://github.com/madarlevi/kolikaja-android" rel="noopener">Android-repó<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p></li>
+      <li class="card app"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><p><strong>iOS.</strong> Fejlesztés alatt, még nincs letölthető app.</p><p><span class="chip-status">Fejlesztés alatt</span></p><p><a href="https://github.com/madarlevi/kolikaja-ios" rel="noopener">iOS-repó<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p></li>
+    </ul>
+    <p class="banner"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span>A KoliKaja korai előzetes (0.x) verzió, még nem éles használatra való.</span></p>
+  </div>
+</section>
+
+<section class="section alt-bg" id="telepites" aria-labelledby="install-h">
+  <div class="wrap">
+    <div class="center-head">
+      <h2 id="install-h">Telepítés egyetlen fájllal</h2>
+      <p class="lead">Egy fájl, egy parancs. Kell hozzá Docker a Compose beépülővel (Docker Desktop, vagy Docker Engine Linuxon). A kép <code>linux/amd64</code> és <code>linux/arm64</code> architektúrára is elkészül (64 bites ARM gépekre is), így semmit nem kell építened.</p>
+    </div>
+    <ol class="steps">
+      <li class="step"><span class="step-n" aria-hidden="true"></span><p><strong>Mentsd el</strong> az alábbi fájlt <code>docker-compose.yml</code> néven egy új mappába.</p></li>
+      <li class="step"><span class="step-n" aria-hidden="true"></span><p><strong>Indítsd el</strong> a mappában: <code>docker compose up -d</code></p></li>
+      <li class="step"><span class="step-n" aria-hidden="true"></span><p><strong>Nyisd meg</strong> a <code>http://localhost:8080</code> címet, és hozd létre az adminisztrátori fiókot a böngészőben.</p></li>
+    </ol>
+    <div class="code-card">
+      <div class="code-bar">
+        <span class="code-name">docker-compose.yml</span>
+        <button type="button" class="btn btn-outline btn-sm" id="copy-btn" data-copied="Másolva" hidden><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span id="copy-label">Másolás</span></button>
+        <span class="visually-hidden" id="copy-status" role="status" aria-live="polite"></span>
+      </div>
+<pre tabindex="0" role="region" aria-label="docker-compose.yml"><code id="compose">services:
+  kolikaja:
+    image: ghcr.io/madarlevi/kolikaja:latest
+    container_name: kolikaja
+    environment:
+      - TZ=Europe/Budapest
+      # - PUBLIC_BASE_URL=https://kolikaja.example.org  #optional: the public https address behind a reverse proxy
+    volumes:
+      - kolikaja-data:/data
+      - kolikaja-db-socket:/run/postgresql
+    ports:
+      - 8080:8080
+    depends_on:
+      kolikaja-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kolikaja-db:
+    image: postgres:17-alpine
+    container_name: kolikaja-db
+    environment:
+      - POSTGRES_USER=kolikaja
+      - POSTGRES_HOST_AUTH_METHOD=trust
+    command: postgres -c listen_addresses=
+    network_mode: none
+    volumes:
+      - kolikaja-db:/var/lib/postgresql/data
+      - kolikaja-db-socket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kolikaja"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  kolikaja-data:
+  kolikaja-db:
+  kolikaja-db-socket:
+</code></pre>
+    </div>
+    <div class="notes">
+      <p class="muted">A fiókot hozd létre rögtön az első indítás után, mielőtt megosztanád a címet: amíg nincs adminisztrátor, bárki létrehozhatja, aki elsőként megnyitja. Internetről elérhető gépen előbb <code>- 127.0.0.1:8080:8080</code> legyen a port.</p>
+      <p class="muted">Ezután hozd létre a kollégiumot a webalkalmazásban (Kollégiumok → Új kollégium), és hívd meg a többieket. A teljes útmutató a README-ben van.</p>
+      <p><a href="https://github.com/madarlevi/kolikaja#install-docker" rel="noopener">Teljes telepítési útmutató<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p>
+    </div>
+    <figure class="shot setup-shot">
+      <img src="assets/screenshots/setup-desktop.png" width="1440" height="900" alt="Az első indítás oldala, ahol az adminisztrátori fiók létrehozható." loading="lazy">
+      <figcaption>Az első indítás: az adminisztrátori fiók létrehozása. Demó adatokkal.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="kozosseg" aria-labelledby="community-h">
+  <div class="wrap narrow">
+    <div class="center-head">
+      <h2 id="community-h">Nyílt forráskód</h2>
+      <p class="lead">A KoliKaja szabad szoftver, a GNU AGPL-3.0-only licenc alatt. Nézd meg a kódot, javasolj újdonságot, vagy hibát jelents be. Minden segítség jól jön.</p>
+    </div>
+    <ul class="cards three link-cards">
+      <li class="card"><a href="https://github.com/madarlevi/kolikaja" rel="noopener">Forráskód<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></li>
+      <li class="card"><a href="https://github.com/madarlevi/kolikaja/issues" rel="noopener">Hibák és ötletek<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></li>
+      <li class="card"><a href="https://github.com/madarlevi/kolikaja/blob/main/LICENSE" rel="noopener">Licenc<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></li>
+    </ul>
+  </div>
+</section>
+
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <p class="logo logo-static"><svg class="logo-mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="var(--accent)"/><g transform="translate(4 4) scale(0.667)" fill="none" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></g></svg><span class="logo-text"><span>Koli</span><span class="kaja">Kaja</span></span></p>
+      <p class="muted">Kollégiumi étlap és közösségi értékelés, saját szerveren.</p>
+    </div>
+    <nav aria-label="Hivatkozások">
+      <ul class="foot-links">
+        <li><a href="https://github.com/madarlevi/kolikaja" rel="noopener">Forráskód</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja-android" rel="noopener">Android-repó</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja-ios" rel="noopener">iOS-repó</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja/issues" rel="noopener">Hibák és ötletek</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja/blob/main/LICENSE" rel="noopener">Licenc</a></li>
+      </ul>
+    </nav>
+    <div class="legal muted small">
+      <p>© 2026 madarlevi. Licenc: GNU AGPL-3.0-only.</p>
+      <p>A szoftvert garancia nélkül, „ahogy van” (AS IS) formában adjuk, a jogszabályok által megengedett mértékben; részletek: a licenc 15–16. pontja. Az allergéninformációt mindig ellenőrizd az étkeztetővel. Ezt a weboldalt a GitHub Pages szolgálja ki.</p>
+      <p>A demó képernyőképek kitalált adatokat mutatnak.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

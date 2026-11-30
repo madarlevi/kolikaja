@@ -1,0 +1,56 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 madarlevi
+#
+# Publishes the website in site/ to GitHub Pages (https://madarlevi.github.io/kolikaja/,
+# docs/DECISIONS.md T-67) on every push to main that touches it. Static files only: no build
+# step, no dependencies. The spec and notes (*.md) are not published. Only GITHUB_TOKEN is used.
+# Requires Pages to be enabled once with "Source: GitHub Actions" (repository settings).
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "scripts/check-site.mjs", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Check and package the site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the site
+        run: node scripts/check-site.mjs
+      - name: Assemble the published files (without *.md)
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          rsync -a --exclude='*.md' site/ "$RUNNER_TEMP/site/"
+          find "$RUNNER_TEMP/site" -type f | sort
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

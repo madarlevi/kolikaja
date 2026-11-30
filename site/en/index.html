@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (C) 2026 madarlevi -->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KoliKaja – dormitory menus and community ratings</title>
+<meta name="description" content="A free, open source, self-hosted dormitory menu: today’s and weekly menu, one-tap ratings, community averages.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0E1116">
+<link rel="canonical" href="https://madarlevi.github.io/kolikaja/en/">
+<link rel="alternate" hreflang="hu" href="https://madarlevi.github.io/kolikaja/">
+<link rel="alternate" hreflang="en" href="https://madarlevi.github.io/kolikaja/en/">
+<link rel="alternate" hreflang="x-default" href="https://madarlevi.github.io/kolikaja/">
+<meta property="og:title" content="KoliKaja – dormitory menus and community ratings">
+<meta property="og:description" content="A free, open source, self-hosted dormitory menu: today’s and weekly menu, one-tap ratings, community averages.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="hu_HU">
+<meta property="og:url" content="https://madarlevi.github.io/kolikaja/en/">
+<meta property="og:image" content="../assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="KoliKaja home page with demo data.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../assets/site.css">
+<script src="../assets/theme-init.js"></script>
+<script src="../assets/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <div class="wrap header-in">
+    <a class="logo" href="./" aria-label="KoliKaja"><svg class="logo-mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="var(--accent)"/><g transform="translate(4 4) scale(0.667)" fill="none" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></g></svg><span class="logo-text"><span>Koli</span><span class="kaja">Kaja</span></span></a>
+    <nav class="nav" aria-label="Main menu">
+      <a href="#features">Features</a>
+      <a href="#install">Install</a>
+      <a href="#community">Community</a>
+    </nav>
+    <div class="header-tools">
+      <div class="langs" role="group" aria-label="Language">
+        <a href="../" hreflang="hu" lang="hu">HU</a>
+        <a href="./" hreflang="en" lang="en" aria-current="true">EN</a>
+      </div>
+      <button type="button" class="icon-btn" id="theme-toggle" aria-label="Light/dark theme" aria-pressed="false" hidden><svg class="icon icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg><svg class="icon icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></button>
+      <a class="gh-link" href="https://github.com/madarlevi/kolikaja" rel="noopener">GitHub<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
+    </div>
+  </div>
+</header>
+<main id="main">
+
+<section class="hero" id="top" aria-labelledby="h1">
+  <div class="wrap grid hero-grid">
+    <div class="hero-text">
+      <p class="eyebrow">Dormitory menus with community ratings</p>
+      <h1 id="h1">What’s for lunch? The dormitory will tell you.</h1>
+      <p class="lead">KoliKaja shows today’s and this week’s menu, and you rate each meal with one tap. Free, open source, and it runs on your own server.</p>
+      <div class="btns">
+        <a class="btn btn-primary" href="#install">Install</a>
+        <a class="btn btn-outline" href="https://github.com/madarlevi/kolikaja" rel="noopener">Source on GitHub<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a>
+      </div>
+      <p class="muted small">Free, open source (AGPL-3.0-only), runs on your own server.</p>
+    </div>
+    <figure class="shot hero-shot">
+      <img src="../assets/screenshots/today-desktop.png" width="1440" height="900" alt="KoliKaja home page: today’s meal cards with average rating and number of ratings." fetchpriority="high" class="only-wide">
+      <img src="../assets/screenshots/today-phone.png" width="780" height="1688" alt="Today’s menu on a phone, with two-column meal cards." loading="lazy" class="only-narrow phone-img">
+      <figcaption>Demo data.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section alt-bg" id="rating" aria-labelledby="rating-h">
+  <div class="wrap">
+    <div class="center-head">
+      <h2 id="rating-h">Five steps, one tap</h2>
+      <p class="lead">No form, no confirm dialog: tap and you’re done. Changed your mind? Undo it.</p>
+    </div>
+    <div class="grid two">
+      <div>
+        <ol class="rating-list">
+      <li class="rating-row"><span class="badge badge-1">1</span><span class="rating-text"><span class="rating-label" lang="hu">Le se menj</span><span class="rating-hint">Don’t even go.</span></span></li>
+      <li class="rating-row"><span class="badge badge-2">2</span><span class="rating-text"><span class="rating-label" lang="hu">Ha nem vagy éhenhalás szélén, hagyd</span><span class="rating-hint">Skip it unless you’re starving.</span></span></li>
+      <li class="rating-row"><span class="badge badge-3">3</span><span class="rating-text"><span class="rating-label" lang="hu">Ehető, ha nincs más</span><span class="rating-hint">Edible, if there’s nothing else.</span></span></li>
+      <li class="rating-row"><span class="badge badge-4">4</span><span class="rating-text"><span class="rating-label" lang="hu">Amúgy eskü nem olyan szar</span><span class="rating-hint">Honestly, not that bad.</span></span></li>
+      <li class="rating-row"><span class="badge badge-5">5</span><span class="rating-text"><span class="rating-label" lang="hu">Már határozottan ehetőnek nevezhető</span><span class="rating-hint">Can definitely be called edible.</span></span></li>
+        </ol>
+        <p class="muted rating-note"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 10v12"/><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/></svg><span>The community average is always shown together with the number of ratings. You can also recommend or not recommend a meal.</span></p>
+      </div>
+      <figure class="shot">
+        <img src="../assets/screenshots/meal-desktop.png" width="1440" height="900" alt="Meal details: the five-step rating, the community average and recommendations." loading="lazy" class="only-wide">
+        <img src="../assets/screenshots/meal-phone.png" width="780" height="1688" alt="Meal details on a phone, with the rating bar." loading="lazy" class="only-narrow phone-img">
+        <figcaption>Demo data.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="features" aria-labelledby="features-h">
+  <div class="wrap">
+    <div class="center-head"><h2 id="features-h">Features</h2></div>
+
+    <div class="grid two feature">
+      <div class="feature-text">
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>Today and the whole week</h3>
+        <p>Open it and today’s menu is right there. The weekly view is one step away. One server can host several dormitories.</p>
+        <ul class="ticks"><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Today’s and weekly menu</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>A separate menu and community per dormitory</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Hungarian and English interface, dark and light theme</span></li></ul>
+      </div>
+      <figure class="shot">
+        <img src="../assets/screenshots/week-desktop.png" width="1440" height="900" alt="The weekly menu with a day selector and a compact list of meals." loading="lazy">
+        <figcaption>Weekly menu. Demo data.</figcaption>
+      </figure>
+    </div>
+
+    <div class="grid two feature reverse">
+      <div class="feature-text">
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>Averages, always with the count</h3>
+        <p>Every meal shows the community average and how many ratings it is based on. We never show an average without its count.</p>
+        <ul class="ticks"><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Average and number of ratings</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Recommend, not recommend</span></li><li><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>One-tap rating</span></li></ul>
+      </div>
+      <figure class="shot phone-shot">
+        <img src="../assets/screenshots/today-phone.png" width="780" height="1688" alt="Today’s menu on a phone, with two-column meal cards." loading="lazy" class="phone-img">
+        <figcaption>Today’s menu on a phone. Demo data.</figcaption>
+      </figure>
+    </div>
+
+    <div class="feature">
+      <div class="feature-text feature-wide">
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>Your server, your data</h3>
+        <p>KoliKaja sends no telemetry, does no tracking and loads nothing from outside services: the data stays on your server.</p>
+      </div>
+      <ul class="cards three">
+        <li class="card"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></svg><p>Your own server: one Docker container and a database.</p></li>
+        <li class="card"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><p>No tracking: KoliKaja sends nothing anywhere else.</p></li>
+        <li class="card"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><p>Hungarian first: the interface is Hungarian, English is available.</p></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="section alt-bg" id="admin" aria-labelledby="admin-h">
+  <div class="wrap">
+    <div class="grid two feature">
+      <figure class="shot admin-shot">
+        <img src="../assets/screenshots/admin-menu-desktop.png" width="1440" height="900" alt="The dormitory admin panel’s weekly menu editor." loading="lazy">
+        <figcaption>Weekly menu editor. Demo data.</figcaption>
+      </figure>
+      <div class="feature-text">
+        <h2 id="admin-h">A dormitory admin panel</h2>
+        <p>Edit the menu right in the browser. Manage members, roles and invitation codes in the same place.</p>
+        <ul class="chips">
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg><span>Weekly menu editor</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><span>Categories</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Members and roles</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20 6 9 17l-5-5"/></svg><span>Invitation codes</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg><span>API keys</span></li>
+          <li class="card chip"><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="20" height="8" x="2" y="2" rx="2" ry="2"/><rect width="20" height="8" x="2" y="14" rx="2" ry="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></svg><span>Settings</span></li>
+        </ul>
+        <h3><svg class="icon icon-h" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>The menu can arrive by itself</h3>
+        <p>If the dormitory’s menu software can speak HTTP, it can push the week to KoliKaja’s menu integration API with an API key, no manual work.</p>
+        <p><a href="https://github.com/madarlevi/kolikaja/blob/main/docs/integration/menu-api.md" rel="noopener">Integration guide<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section" id="apps" aria-labelledby="apps-h">
+  <div class="wrap">
+    <div class="center-head"><h2 id="apps-h">In the browser and on your phone</h2></div>
+    <ul class="cards three">
+      <li class="card app"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><p><strong>Web app.</strong> Works right away at your server’s address.</p><p><span class="chip-status">Available</span></p></li>
+      <li class="card app"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><p><strong>Android.</strong> Debug and test builds can be downloaded from GitHub Actions for now (a GitHub account is needed); there is no store release.</p><p><span class="chip-status">Test builds</span></p><p><a href="https://github.com/madarlevi/kolikaja-android" rel="noopener">Android repository<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p></li>
+      <li class="card app"><svg class="icon icon-lg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"/><path d="M12 18h.01"/></svg><p><strong>iOS.</strong> In development, no downloadable app yet.</p><p><span class="chip-status">In development</span></p><p><a href="https://github.com/madarlevi/kolikaja-ios" rel="noopener">iOS repository<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p></li>
+    </ul>
+    <p class="banner"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><span>KoliKaja is an early preview (0.x) and not ready for production use yet.</span></p>
+  </div>
+</section>
+
+<section class="section alt-bg" id="install" aria-labelledby="install-h">
+  <div class="wrap">
+    <div class="center-head">
+      <h2 id="install-h">Install with one file</h2>
+      <p class="lead">One file, one command. You need Docker with the Compose plugin (Docker Desktop, or Docker Engine on Linux). The image is built for <code>linux/amd64</code> and <code>linux/arm64</code>, including 64-bit ARM machines, so there is nothing to build.</p>
+    </div>
+    <ol class="steps">
+      <li class="step"><span class="step-n" aria-hidden="true"></span><p><strong>Save</strong> the file below as <code>docker-compose.yml</code> in a new folder.</p></li>
+      <li class="step"><span class="step-n" aria-hidden="true"></span><p><strong>Start it</strong> in that folder: <code>docker compose up -d</code></p></li>
+      <li class="step"><span class="step-n" aria-hidden="true"></span><p><strong>Open</strong> <code>http://localhost:8080</code> and create the administrator account in the browser.</p></li>
+    </ol>
+    <div class="code-card">
+      <div class="code-bar">
+        <span class="code-name">docker-compose.yml</span>
+        <button type="button" class="btn btn-outline btn-sm" id="copy-btn" data-copied="Copied" hidden><svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span id="copy-label">Copy</span></button>
+        <span class="visually-hidden" id="copy-status" role="status" aria-live="polite"></span>
+      </div>
+<pre tabindex="0" role="region" aria-label="docker-compose.yml"><code id="compose">services:
+  kolikaja:
+    image: ghcr.io/madarlevi/kolikaja:latest
+    container_name: kolikaja
+    environment:
+      - TZ=Europe/Budapest
+      # - PUBLIC_BASE_URL=https://kolikaja.example.org  #optional: the public https address behind a reverse proxy
+    volumes:
+      - kolikaja-data:/data
+      - kolikaja-db-socket:/run/postgresql
+    ports:
+      - 8080:8080
+    depends_on:
+      kolikaja-db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  kolikaja-db:
+    image: postgres:17-alpine
+    container_name: kolikaja-db
+    environment:
+      - POSTGRES_USER=kolikaja
+      - POSTGRES_HOST_AUTH_METHOD=trust
+    command: postgres -c listen_addresses=
+    network_mode: none
+    volumes:
+      - kolikaja-db:/var/lib/postgresql/data
+      - kolikaja-db-socket:/var/run/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kolikaja"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  kolikaja-data:
+  kolikaja-db:
+  kolikaja-db-socket:
+</code></pre>
+    </div>
+    <div class="notes">
+      <p class="muted">Create the account right after the first start, before you share the address: until it exists, whoever opens the app first can create it. On a host reachable from the internet, publish the port as <code>- 127.0.0.1:8080:8080</code> first.</p>
+      <p class="muted">Then create your dormitory in the web app (<span lang="hu">Kollégiumok → Új kollégium</span>) and invite people. The full guide is in the README.</p>
+      <p><a href="https://github.com/madarlevi/kolikaja#install-docker" rel="noopener">Full install guide<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></p>
+    </div>
+    <figure class="shot setup-shot">
+      <img src="../assets/screenshots/setup-desktop.png" width="1440" height="900" alt="The first-start page where the administrator account is created." loading="lazy">
+      <figcaption>First start: creating the administrator account. Demo data.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="section" id="community" aria-labelledby="community-h">
+  <div class="wrap narrow">
+    <div class="center-head">
+      <h2 id="community-h">Open source</h2>
+      <p class="lead">KoliKaja is free software under the GNU AGPL-3.0-only licence. Read the code, suggest a feature, or report a bug. All help is welcome.</p>
+    </div>
+    <ul class="cards three link-cards">
+      <li class="card"><a href="https://github.com/madarlevi/kolikaja" rel="noopener">Source code<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></li>
+      <li class="card"><a href="https://github.com/madarlevi/kolikaja/issues" rel="noopener">Issues and ideas<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></li>
+      <li class="card"><a href="https://github.com/madarlevi/kolikaja/blob/main/LICENSE" rel="noopener">Licence<svg class="icon icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg></a></li>
+    </ul>
+  </div>
+</section>
+
+</main>
+<footer class="site-footer">
+  <div class="wrap footer-grid">
+    <div>
+      <p class="logo logo-static"><svg class="logo-mark" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><rect width="24" height="24" rx="6" fill="var(--accent)"/><g transform="translate(4 4) scale(0.667)" fill="none" stroke="var(--on-accent)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></g></svg><span class="logo-text"><span>Koli</span><span class="kaja">Kaja</span></span></p>
+      <p class="muted">Dormitory menus and community ratings, on your own server.</p>
+    </div>
+    <nav aria-label="Links">
+      <ul class="foot-links">
+        <li><a href="https://github.com/madarlevi/kolikaja" rel="noopener">Source code</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja-android" rel="noopener">Android repository</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja-ios" rel="noopener">iOS repository</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja/issues" rel="noopener">Issues and ideas</a></li>
+        <li><a href="https://github.com/madarlevi/kolikaja/blob/main/LICENSE" rel="noopener">Licence</a></li>
+      </ul>
+    </nav>
+    <div class="legal muted small">
+      <p>© 2026 madarlevi. Licence: GNU AGPL-3.0-only.</p>
+      <p>The software is provided AS IS, without warranty, to the extent permitted by applicable law; see sections 15–16 of the licence. Always verify allergen information with the food provider. This website is hosted by GitHub Pages.</p>
+      <p>The demo screenshots show made-up data.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
