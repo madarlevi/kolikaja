@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 madarlevi
+#
+# GitLab CI for the backup copy at gitlab.com/madarlevi/kolikaja (docs/DECISIONS.md T-68).
+# GitHub (github.com/madarlevi/kolikaja) stays the primary: pull requests, F-Droid sources and the
+# Docker Hub/GHCR images come from there; a GitHub Action pushes every branch and tag here.
+# This pipeline mirrors .github/workflows/ci.yml, images.yml, release.yml and pages.yml with the
+# same pinned tool versions. GitHub-only checks are replaced: CodeQL -> GitLab SAST + Secret
+# Detection; dependency review -> npm audit + govulncheck (GitLab Dependency Scanning is Ultimate
+# only); the code-scanning gate has no free equivalent. Only CI_JOB_TOKEN is used, no secrets.
+
+stages: [check, test, build, deploy]
+
+workflow:
+  rules:
+    # Branch and tag pipelines only (the mirror pushes branches; no duplicate MR pipelines).
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: never
+    - when: always
+
+variables:
+  GO_IMAGE: golang:1.27.4
+  NODE_IMAGE: node:24
+  DOCKER_IMAGE: docker:29.10.1
+  DIND_IMAGE: docker:29.10.1-dind
+  REDOCLY_CLI_VERSION: "2.84.0"
+  GOLANGCI_LINT_VERSION: "v2.15.0"
+  GOSEC_VERSION: "v2.30.0"
+  GOVULNCHECK_VERSION: "v1.10.0"
+  ACTIONLINT_VERSION: "v1.7.12"
+  MIGRATE_VERSION: "v4.20.1"
+  SEMGREP_SEND_METRICS: "off" # no telemetry (CLAUDE.md)
+  GOFLAGS: -mod=readonly
+  GOTOOLCHAIN: local
+
+include:
+  - template: Jobs/SAST.gitlab-ci.yml
+  - template: Jobs/Secret-Detection.gitlab-ci.yml
+
+.go:
+  image: $GO_IMAGE
+  variables:
+    GOPATH: $CI_PROJECT_DIR/.go
+  cache:
+    key: go-$CI_JOB_NAME
+    paths: [.go/pkg/mod/]
+
+.dind:
+  image: $DOCKER_IMAGE
+  services:
+    - name: $DIND_IMAGE
+      alias: docker
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: /certs
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: /certs/client
+
+# ---------------------------------------------------------------- check
+
+workflows:
+  stage: check
+  extends: .go
+  script:
+    - go run "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+
+site:
+  stage: check
+  image: $NODE_IMAGE
+  script:
+    - node scripts/check-site.mjs
+
+openapi:
+  stage: check
+  image: $NODE_IMAGE
+  script:
+    - npx --yes "@redocly/cli@${REDOCLY_CLI_VERSION}" lint docs/api/openapi.yaml
+
+authz-matrix:
+  stage: check
+  extends: .go
+  variables:
+    AUTHZ_REQUIRE_TESTS: "0"
+  script:
+    - scripts/check-authz-matrix.sh
+
+semgrep:
+  stage: check
+  image: semgrep/semgrep:1.187.0
+  script:
+    # --test skips hidden directories, so every rule is passed explicitly with its test file.
+    - semgrep --test --config .semgrep/go-sql-string-building.yml .semgrep/go-sql-string-building.go
+    - semgrep --test --config .semgrep/ts-sql-string-building.yml .semgrep/ts-sql-string-building.ts
+    - semgrep scan --metrics=off --error --config .semgrep --config p/golang --config p/typescript --exclude .semgrep .
+
+gitleaks:
+  stage: check
+  image:
+    name: zricethezav/gitleaks:v8.30.1
+    entrypoint: [""]
+  variables:
+    GIT_DEPTH: 0 # whole history; reviewed false positives are in .gitleaksignore
+  script:
+    - gitleaks git --redact --verbose .
+
+# ---------------------------------------------------------------- test
+
+go:
+  stage: test
+  extends: .go
+  script:
+    - cd apps/api
+    - |
+      unformatted="$(gofmt -l .)"
+      if [ -n "$unformatted" ]; then echo "$unformatted"; echo "gofmt found unformatted files"; exit 1; fi
+    - go vet ./...
+    - go test -race -count=1 ./...
+    - go run "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}" run ./...
+    - go run "github.com/securego/gosec/v2/cmd/gosec@${GOSEC_VERSION}" -quiet ./...
+    - go run "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}" ./...
+
+database:
+  stage: test
+  extends: .go
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_USER: kolikaja_ci
+    POSTGRES_DB: kolikaja_ci
+    # Ephemeral database inside the job; trust auth avoids a credential in this file.
+    POSTGRES_HOST_AUTH_METHOD: trust
+    DATABASE_URL: postgres://kolikaja_ci@postgres:5432/kolikaja_ci?sslmode=disable
+    KOLIKAJA_TEST_DATABASE_URL: postgres://kolikaja_ci@postgres:5432/kolikaja_ci?sslmode=disable
+  script:
+    - go install -tags postgres "github.com/golang-migrate/migrate/v4/cmd/migrate@${MIGRATE_VERSION}"
+    - run_migrate() { "$GOPATH/bin/migrate" -path apps/api/migrations -database "$DATABASE_URL" "$@"; }
+    - run_migrate up
+    - run_migrate version
+    - run_migrate down 1
+    - run_migrate up
+    - run_migrate down -all
+    # -p 1: the packages share the database and each one resets the schema.
+    - cd apps/api && go test -p 1 -count=1 -v ./tests/...
+
+web:
+  stage: test
+  image: $NODE_IMAGE
+  cache:
+    key: npm
+    paths: [.npm/]
+  script:
+    - cd apps/web
+    - npm ci --ignore-scripts --cache "$CI_PROJECT_DIR/.npm" --prefer-offline
+    - node -e "const p=require('./package.json');const d={...p.dependencies,...p.devDependencies};if(!d['eslint-plugin-security']){console.error('eslint-plugin-security must be a devDependency');process.exit(1)}"
+    - npm audit --audit-level=high
+    - npm run gen:api
+    - git diff --exit-code -- src/api/schema.d.ts
+    - npm run lint
+    - npm run typecheck
+    - npm run test
+    - npm run build
+
+# ---------------------------------------------------------------- build (image, Compose smoke test, ZAP)
+
+docker:
+  stage: build
+  extends: .dind
+  timeout: 45m
+  variables:
+    COMPOSE_FILE: docker-compose.yml:docker-compose.build.yml
+    BASE: http://docker:8080
+  before_script:
+    - apk add --no-cache bash curl jq coreutils
+  script:
+    - test ! -e .env
+    - docker compose -f docker-compose.yml config --quiet
+    - docker compose config --quiet
+    - docker compose -f docker-compose.yml config --format json | jq -e '[.services[] | select(.build != null)] | length == 0' >/dev/null
+    - docker compose up -d --build
+    - curl -fsS --retry 60 --retry-delay 2 --retry-all-errors "$BASE/api/v1/meta" | jq -e '.setup_required == true'
+    - SMOKE_TOKEN_FILE="$CI_PROJECT_DIR/smoke-token" bash deploy/scripts/smoke-test.sh "$BASE"
+    # Container checks: unprivileged app, database without network or TCP listener, key file mode.
+    - test "$(docker inspect --format '{{.Config.User}}' kolikaja)" = "65532:65532"
+    - test "$(docker inspect --format '{{.HostConfig.NetworkMode}}' kolikaja-db)" = none
+    - docker compose exec -T kolikaja-db psql -U kolikaja -Atc 'select 1' | grep -qx 1
+    - if docker compose exec -T kolikaja-db psql -h 127.0.0.1 -U kolikaja -Atc 'select 1' 2>/dev/null; then echo "PostgreSQL accepts TCP connections"; exit 1; fi
+    - test "$(docker run --rm -v "$(docker volume ls -q | grep '_kolikaja-data$')":/d alpine:3.22 stat -c '%u %a' /d/jwt_secret)" = "65532 600"
+    # Restart keeps the generated key and the data (a token from before the restart still works).
+    - token="$(cat "$CI_PROJECT_DIR/smoke-token")"
+    - docker compose down
+    - docker compose up -d
+    - curl -fsS --retry 60 --retry-delay 2 --retry-all-errors "$BASE/readyz"
+    - 'curl -fsS -H "Authorization: Bearer $token" "$BASE/api/v1/me" | jq -e ".email != null" >/dev/null'
+    - bash deploy/scripts/smoke-test.sh "$BASE"
+    # Injection payload harness in a Go container on the Docker host (the stack is published there).
+    - docker run -d --name gobox --network host -e GOTOOLCHAIN=local "$GO_IMAGE" sleep 3600
+    - docker cp apps/api gobox:/src
+    - docker exec -w /src -e KOLIKAJA_API_URL=http://localhost:8080 -e KOLIKAJA_SECURITY_ALLOW_WRITES=1 -e KOLIKAJA_API_TOKEN="$token" gobox go test -count=1 -run TestInjectionPayloads ./tests/security/
+    # OWASP ZAP baseline on the web root with the reviewed rules (fails on warnings, like GitHub).
+    - docker create --name zap --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://localhost:8080/ -c rules.tsv -a
+    - docker cp .zap/rules.tsv zap:/zap/wrk/rules.tsv
+    - docker start -a zap
+    # No 5xx responses and no credentials in the API log.
+    - docker compose logs --no-color kolikaja > api.log
+    - if grep -q '"status":5[0-9][0-9]' api.log; then grep '"status":5' api.log | head -20; exit 1; fi
+    - if grep -qiE -e 'bearer [a-z0-9_-]{8}' -e 'argon2id' -e 'eyJhbGciOi' api.log; then echo "credential in the API log"; exit 1; fi
+  after_script:
+    - docker compose logs --no-color > compose.log 2>&1 || true
+    - docker compose down -v || true
+  artifacts:
+    when: on_failure
+    paths: [compose.log]
+    expire_in: 1 week
+
+# ---------------------------------------------------------------- deploy (registry image, Pages, release)
+
+registry-image:
+  stage: deploy
+  extends: .dind
+  timeout: 60m
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  script:
+    - echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"
+    - docker buildx create --use --name kk
+    - |
+      if [ -n "$CI_COMMIT_TAG" ]; then
+        v="${CI_COMMIT_TAG#v}"; mm="${v%.*}"
+        tags="-t $CI_REGISTRY_IMAGE:$v -t $CI_REGISTRY_IMAGE:$mm -t $CI_REGISTRY_IMAGE:latest"
+        version="$CI_COMMIT_TAG"
+      else
+        tags="-t $CI_REGISTRY_IMAGE:edge -t $CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+        version="edge-$CI_COMMIT_SHA"
+      fi
+      # Cross-compiled on the build platform (deploy/docker/api.Dockerfile), no emulation needed.
+      docker buildx build --platform linux/amd64,linux/arm64 --push $tags \
+        --build-arg VERSION="$version" \
+        --label org.opencontainers.image.title=KoliKaja \
+        --label org.opencontainers.image.licenses=AGPL-3.0-only \
+        --label org.opencontainers.image.source="$CI_PROJECT_URL" \
+        --label org.opencontainers.image.revision="$CI_COMMIT_SHA" \
+        -f deploy/docker/api.Dockerfile .
+
+pages:
+  stage: deploy
+  image: $NODE_IMAGE
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [site/**/*, scripts/check-site.mjs, .gitlab-ci.yml]
+  script:
+    - node scripts/check-site.mjs
+    - mkdir -p public
+    - cp -r site/. public/
+    - find public -name '*.md' -delete
+  artifacts:
+    paths: [public]
+
+release:
+  stage: deploy
+  image: registry.gitlab.com/gitlab-org/release-cli:latest
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/
+  variables:
+    GIT_DEPTH: 0
+  before_script:
+    - apk add --no-cache curl git
+  script:
+    # Same checks as release.yml: the tag is on main and equals info.version of the contract.
+    - git fetch -q origin "+refs/heads/${CI_DEFAULT_BRANCH}:refs/remotes/origin/${CI_DEFAULT_BRANCH}"
+    - git merge-base --is-ancestor "$CI_COMMIT_SHA" "origin/${CI_DEFAULT_BRANCH}"
+    - version="$(awk '/^info:/{i=1; next} i && /^  version:/{print $2; exit} /^[^ ]/{i=0}' docs/api/openapi.yaml)"
+    - test "v${version}" = "$CI_COMMIT_TAG"
+    - asset="openapi-${CI_COMMIT_TAG}.yaml"
+    - cp docs/api/openapi.yaml "$asset" && sha256sum "$asset" > "${asset}.sha256"
+    - pkg="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/openapi/${CI_COMMIT_TAG}"
+    - 'curl -fsS --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "$asset" "$pkg/$asset"'
+    - 'curl -fsS --header "JOB-TOKEN: $CI_JOB_TOKEN" --upload-file "${asset}.sha256" "$pkg/${asset}.sha256"'
+  release:
+    tag_name: $CI_COMMIT_TAG
+    name: KoliKaja $CI_COMMIT_TAG
+    description: "API contract $CI_COMMIT_TAG (openapi-$CI_COMMIT_TAG.yaml with SHA-256). Image: $CI_REGISTRY_IMAGE. Primary release: https://github.com/madarlevi/kolikaja/releases/tag/$CI_COMMIT_TAG"
+    assets:
+      links:
+        - name: openapi-$CI_COMMIT_TAG.yaml
+          url: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/openapi/${CI_COMMIT_TAG}/openapi-${CI_COMMIT_TAG}.yaml
+        - name: openapi-$CI_COMMIT_TAG.yaml.sha256
+          url: ${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/openapi/${CI_COMMIT_TAG}/openapi-${CI_COMMIT_TAG}.yaml.sha256

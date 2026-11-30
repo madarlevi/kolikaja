@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 madarlevi
+#
+# Backup: pushes every branch and tag that is pushed here to gitlab.com/madarlevi/kolikaja
+# (docs/DECISIONS.md T-68). Add-only: no force-push, deleted branches are not deleted there.
+# Needs the repository secret GITLAB_MIRROR_TOKEN (a GitLab token with write_repository);
+# without it the job only prints a notice. The token is never printed.
+name: Mirror to GitLab
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mirror-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: Push this ref to GitLab
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLAB_REPO: gitlab.com/madarlevi/kolikaja.git
+    steps:
+      - name: Check for the token
+        id: token
+        env:
+          TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+        run: |
+          if [ -n "$TOKEN" ]; then echo "set=true" >> "$GITHUB_OUTPUT"; else
+            echo "::notice::GITLAB_MIRROR_TOKEN is not set; the GitLab backup is not updated."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.set == 'true'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Push ${{ github.ref }}
+        if: steps.token.outputs.set == 'true'
+        env:
+          TOKEN: ${{ secrets.GITLAB_MIRROR_TOKEN }}
+          REF: ${{ github.ref }}
+        run: |
+          # Tags keep their object (annotated tags stay annotated); branches push the commit.
+          if [[ "$REF" == refs/tags/* ]]; then src="$REF"; else src="$GITHUB_SHA"; fi
+          git -c credential.helper= push "https://oauth2:${TOKEN}@${GITLAB_REPO}" "${src}:${REF}"

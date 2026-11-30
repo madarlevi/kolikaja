@@ -190,7 +190,9 @@ Nothing needs to be configured. To change a setting, add it under `environment:`
 
 To use another host port, change the left side of the port mapping, for example `- 8090:8080`.
 To pin a version instead of following the newest release, change the image tag, for example
-`ghcr.io/madarlevi/kolikaja:0.3.0` (`edge` follows the newest state of `main`).
+`ghcr.io/madarlevi/kolikaja:0.3.0` (`edge` follows the newest state of `main`). The same image is also
+published as `docker.io/madarlevi/kolikaja` (Docker Hub) and `registry.gitlab.com/madarlevi/kolikaja`
+(GitLab backup); any of them works in the `image:` line.
 
 ## Running a server for real users
 
@@ -226,6 +228,12 @@ to you as its operator, and fill in the legal links (`PRIVACY_POLICY_URL`, `TERM
 
 Allergen information is entered by dormitory staff and may be wrong; users should always
 confirm it with the food provider.
+
+## Mirrors
+
+GitHub is the primary home of the code. Backups with their own CI, container registry and website live on
+GitLab: https://gitlab.com/madarlevi/kolikaja (and `kolikaja-android`, `kolikaja-ios`), website
+https://madarlevi.gitlab.io/kolikaja/.
 
 ## Development
 

@@ -181,12 +181,12 @@ jobs:
           run_migrate down 1
           run_migrate up
           run_migrate down -all
-      - name: Migration, constraint, authorization (TestAuthz_*) and API flow tests
+      - name: Migration, constraint, authorization (TestAuthz_*), first-run and API flow tests
         working-directory: apps/api
         env:
           KOLIKAJA_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         # -p 1: the packages share the database and each one resets the schema.
-        run: go test -p 1 -count=1 -v ./tests/integration/... ./tests/authz/... ./tests/flows/...
+        run: go test -p 1 -count=1 -v ./tests/...
 
   web:
     name: Web (audit, lint, typecheck, test, build)

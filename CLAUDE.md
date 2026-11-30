@@ -38,8 +38,10 @@ Read the `CLAUDE.md` of an app before changing anything inside it.
 - Never claim that a build, test, lint or deployment passed unless you ran it and saw it pass, locally or in
   a CI run whose URL you record. If neither is possible, record the step as "not verified" in `docs/PROGRESS.md`.
 - Conventional Commits, for example `feat(api): add dormitory membership endpoints`.
-- Git workflow (D-07, D-11): push only to madarlevi/kolikaja, madarlevi/kolikaja-android and
-  madarlevi/kolikaja-ios. The first commit on an empty default branch goes directly to `main`; every later
+- Git workflow (D-07, D-11, T-68): push only to madarlevi/kolikaja, madarlevi/kolikaja-android and
+  madarlevi/kolikaja-ios on GitHub. Their GitLab backups gitlab.com/madarlevi/kolikaja, -android and -ios
+  are updated by the "Mirror to GitLab" workflows (add-only); push there directly only when the maintainer
+  asks (for example the initial copy). The F-Droid metadata lives in the maintainer's fdroiddata fork. The first commit on an empty default branch goes directly to `main`; every later
   change goes through a feature branch and a pull request that is squash-merged after CI is green.
   Never force-push, never rewrite published history, never delete branches, tags, releases or repositories,
   never change repository settings beyond description and topics.
@@ -53,7 +55,9 @@ Read the `CLAUDE.md` of an app before changing anything inside it.
 - **SQL:** only parameterized queries (pgx placeholders). No string concatenation or formatting into SQL
   (enforced by the custom Semgrep rule in `.semgrep/`).
 - **Secrets:** never in source code, logs, client apps, committed fixtures or documentation.
-  `.env` is git-ignored. `.env.example` contains placeholders only. CI uses no secret except `GITHUB_TOKEN`.
+  `.env` is git-ignored. `.env.example` contains placeholders only. CI uses no secret except `GITHUB_TOKEN`,
+  `GITLAB_MIRROR_TOKEN` (GitLab backup) and `DOCKERHUB_TOKEN` (Docker Hub image) (T-68); GitLab CI uses only
+  `CI_JOB_TOKEN`.
 - **No default production credentials.** Compose must fail fast when required secrets are missing.
 - **Migrations:** every migration has an `up` and a `down` file. Never edit a migration that was already
   released (a release is a `vX.Y.Z` tag); add a new one.
