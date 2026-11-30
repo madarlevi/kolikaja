@@ -19,9 +19,10 @@ for(const [f,lang] of [['index.html','hu'],['en/index.html','en']]){
   if(!html.includes(`<html lang="${lang}"`))bad('lang');
   if(!/rel="canonical"/.test(html))bad('canonical');
   for(const h of ['hu','en','x-default'])if(!html.includes(`hreflang="${h}" href=`))bad('hreflang '+h);
-  if(/<script(?![^>]*\bsrc=)[^>]*>/.test(html))bad('inline script');
-  if(/\sstyle=/.test(html))bad('inline style attr');
-  if(/<style/.test(html))bad('style element');
+  // Case-insensitive: HTML tag and attribute names are.
+  if(/<script(?![^>]*\bsrc\s*=)[^>]*>/i.test(html))bad('inline script');
+  if(/\sstyle\s*=/i.test(html))bad('inline style attr');
+  if(/<style\b/i.test(html))bad('style element');
   if(!html.includes('AGPL-3.0-only'))bad('spdx');
   for(const l of labels){ if(!html.includes('>'+l+'<'))bad('label '+l); }
   const dec=html.split('<code id="compose">')[1].split('</code>')[0].replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
@@ -29,8 +30,8 @@ for(const [f,lang] of [['index.html','hu'],['en/index.html','en']]){
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
   if(new Set(ids).size!==ids.length)bad('duplicate ids');
   let n=0;
-  for(const m of html.matchAll(/<(a|link|script|img|meta)\b([^>]*)>/g)){
-    const tag=m[1],attrs=m[2];
+  for(const m of html.matchAll(/<(a|link|script|img|meta)\b([^>]*)>/gi)){
+    const tag=m[1].toLowerCase(),attrs=m[2];
     const url=(attrs.match(/\b(href|src)="([^"]*)"/)||[])[2];
     if(url===undefined)continue;
     if(/^https?:\/\//.test(url)){
