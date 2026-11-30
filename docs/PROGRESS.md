@@ -423,15 +423,23 @@ the container registry, and the image on Docker Hub. Decision T-68.
   v0.3.0), `kolikaja-ios` (2 branches) created public and filled once from bare clones of GitHub; `main` of each
   verified equal to GitHub.
 - [x] `.github/workflows/mirror.yml` (main repo; the mobile repos get the same): pushes each pushed branch or tag.
-- [x] `.gitlab-ci.yml`: valid according to the GitLab lint API; the dry run answers "Identity verification is
-  required in order to run CI jobs", so no GitLab pipeline has run yet.
+- [x] `.gitlab-ci.yml`: after the maintainer verified the GitLab account, the main pipeline is green:
+  https://gitlab.com/madarlevi/kolikaja/-/pipelines/3134601036 – actionlint, site, Redocly, authorization matrix,
+  Semgrep, gitleaks, Go, database tests (incl. first-run), web, GitLab SAST and Secret Detection, Docker image +
+  Compose smoke test + restart + payload harness + ZAP (0 warnings), Pages, registry image
+  `registry.gitlab.com/madarlevi/kolikaja:edge` (amd64 + arm64, anonymous pull verified). Fixed on the way
+  (PRs #13, #14): the payload harness needs the repository layout, `/zap/wrk` has to be created, and buildx
+  needs a docker context in Docker-in-Docker. kolikaja-android and kolikaja-ios main pipelines green on the first
+  run (pipelines 3134333722, 3134333832).
 - [x] Docker Hub in `.github/workflows/images.yml` (optional on `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN`);
   `release.yml` passes secrets to it.
 - [x] GitHub CI database job runs `./tests/...` (now includes `tests/firstrun`).
-- [ ] Maintainer: verify the GitLab account; create a GitLab token (`write_repository`) and store it as the
+- [x] Maintainer verified the GitLab account (2026-11-30).
+- [ ] Maintainer: GitLab Pages visibility "Everyone" and "Use unique domain" off (the site currently redirects
+  to the GitLab login at https://kolikaja-313c4f.gitlab.io); create a GitLab token (`write_repository`) and store it as the
   GitHub secret `GITLAB_MIRROR_TOKEN` in all three repositories; create a Docker Hub access token and store
-  `DOCKERHUB_USERNAME` (variable) and `DOCKERHUB_TOKEN` (secret) in madarlevi/kolikaja. Then the first GitLab
-  pipeline, the GitLab Pages site and the Docker Hub image are verified.
+  `DOCKERHUB_USERNAME` (variable) and `DOCKERHUB_TOKEN` (secret) in madarlevi/kolikaja. Until the mirror token
+  exists, merged changes are pushed to GitLab by hand.
 
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)
