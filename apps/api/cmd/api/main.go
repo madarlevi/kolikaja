@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 	_ "time/tzdata" // dormitory time zones work in minimal images
@@ -25,6 +26,7 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/db"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/migrator"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/secretfile"
+	"github.com/madarlevi/kolikaja/apps/api/internal/stockphotos"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -86,8 +88,28 @@ func run() error {
 	}
 	defer pool.Close()
 
+	// Internet photos for dishes without a user photo (docs/DECISIONS.md T-69): off without a key.
+	stock := stockphotos.New(pool, stockphotos.Options{
+		AccessKey: cfg.UnsplashAccessKey, AppName: cfg.UnsplashAppName, RequestsPerHour: cfg.UnsplashRequestsPerHour,
+		Now: time.Now, Logger: logger,
+	})
+	// The worker stops before the pool closes (deferred functions run in reverse order).
+	var workers sync.WaitGroup
+	workerCtx, stopWorkers := context.WithCancel(ctx)
+	defer func() {
+		stopWorkers()
+		workers.Wait()
+	}()
+	if stock.Available() {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			stock.Run(workerCtx)
+		}()
+	}
+
 	handler, err := httpapi.NewRouter(httpapi.Deps{
-		Config: *cfg, Pool: pool, Logger: logger, Now: time.Now, ServerVersion: version,
+		Config: *cfg, Pool: pool, Logger: logger, Now: time.Now, ServerVersion: version, StockPhotos: stock,
 	})
 	if err != nil {
 		return err

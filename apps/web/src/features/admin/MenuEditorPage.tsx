@@ -3,7 +3,7 @@
 //
 // Weekly menu editor. Menus normally arrive from the dormitory's menu application through the
 // import API (docs/integration/menu-api.md); this page is for corrections and manual entry.
-import { ChevronLeft, ChevronRight, Info, Pencil, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon, Info, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useSearchParams } from "react-router";
@@ -12,11 +12,13 @@ import { Badge, Button, Card, CheckboxField, SelectField, TextAreaField, TextFie
 import { Dialog, useSnackbar } from "@/components/ui/overlay";
 import { PageTitle } from "@/components/ui/page";
 import { QueryView, Skeleton, useErrorMessage } from "@/components/ui/states";
-import { atLeast } from "@/features/dormitories/queries";
+import { useMeta } from "@/features/auth/queries";
+import { atLeast, useDormitory } from "@/features/dormitories/queries";
 import { sortMenus } from "@/features/menus/MenuSections";
 import { addDays, formatDay, todayIn, weekStart } from "@/lib/dates";
 import { isFormLevel, useFieldErrors } from "@/lib/useFieldErrors";
 import { useAdminContext } from "./AdminLayout";
+import { StockPhotoDialog } from "./StockPhotoDialog";
 import {
   useCategories,
   useCreateMeal,
@@ -147,6 +149,10 @@ function MenuBlock({ menu, dormitoryId }: { menu: Menu; dormitoryId: string }) {
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [mealDialog, setMealDialog] = useState<Meal | "new" | null>(null);
+  const [photoMeal, setPhotoMeal] = useState<Meal | null>(null);
+  const meta = useMeta();
+  const dormitory = useDormitory(dormitoryId);
+  const stockPhotos = meta.data?.stock_photos_available === true && dormitory.data?.settings.stock_photos_enabled === true;
   const published = menu.status === "published";
 
   return (
@@ -188,6 +194,11 @@ function MenuBlock({ menu, dormitoryId }: { menu: Menu; dormitoryId: string }) {
                   .join(" · ")}
               </p>
             </div>
+            {stockPhotos && (
+              <Button variant="ghost" className="px-3 text-sm" aria-label={t("stockPhoto.admin.openNamed", { name: meal.name })} icon={<ImageIcon size={16} aria-hidden="true" />} onClick={() => setPhotoMeal(meal)}>
+                {t("stockPhoto.admin.open")}
+              </Button>
+            )}
             <Button variant="ghost" className="px-3" aria-label={t("admin.menus.editMealNamed", { name: meal.name })} onClick={() => setMealDialog(meal)}>
               <Pencil size={16} aria-hidden="true" />
             </Button>
@@ -198,6 +209,7 @@ function MenuBlock({ menu, dormitoryId }: { menu: Menu; dormitoryId: string }) {
         {t("admin.menus.addMeal")}
       </Button>
 
+      {photoMeal && <StockPhotoDialog key={photoMeal.id} dormitoryId={dormitoryId} dishName={photoMeal.name} open onOpenChange={(o) => !o && setPhotoMeal(null)} />}
       <Dialog open={editing} onOpenChange={setEditing} title={t("admin.menus.editMenu")}>
         <MenuForm dormitoryId={dormitoryId} day={menu.menu_date} menu={menu} periods={PERIODS} onDone={() => setEditing(false)} />
       </Dialog>

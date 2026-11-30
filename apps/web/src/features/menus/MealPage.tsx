@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 madarlevi
-import { ArrowLeft, ThumbsDown, ThumbsUp, UtensilsCrossed } from "lucide-react";
+import { ArrowLeft, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router";
@@ -13,6 +13,7 @@ import { QueryView, Skeleton, useErrorMessage } from "@/components/ui/states";
 import { formatDateTime, formatDay, formatNumber } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { StatsLine } from "./MealCard";
+import { MealImage, StockAttribution, usableStockPhoto, type MealImageStatus } from "./MealImage";
 import { useMeal, useRateMeal, useRecommendMeal, type MealDetail, type RatingValue, type Recommendation } from "./queries";
 import { RATING_VALUES, RatingControl } from "./RatingControl";
 
@@ -80,27 +81,16 @@ function MealDetailView({ meal, dormitoryId }: { meal: MealDetail; dormitoryId: 
   const [now] = useState(() => Date.now());
   const closed = meal.rating_closes_at !== null && new Date(meal.rating_closes_at).getTime() <= now;
   const closedReason = closed ? t("rating.closed") : t("rating.notYet");
-  const photo = meal.cover_photo;
+  const stockPhoto = usableStockPhoto(meal.stock_photo);
+  const [imageStatus, setImageStatus] = useState<MealImageStatus>("loading");
 
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-card bg-raised">
-        {photo ? (
-          <img
-            src={photo.urls.large}
-            srcSet={`${photo.urls.medium} 640w, ${photo.urls.large} 1280w`}
-            sizes="(min-width: 768px) 40vw, 100vw"
-            width={photo.width}
-            height={photo.height}
-            alt={t("meal.photoAlt", { name: meal.name })}
-            className="absolute inset-0 size-full object-cover"
-          />
-        ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted">
-            <UtensilsCrossed size={48} aria-hidden="true" />
-            <span className="text-sm">{t("meal.noPhoto")}</span>
-          </div>
-        )}
+      <div>
+        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-card bg-raised">
+          <MealImage meal={meal} variant="detail" onStatus={setImageStatus} />
+        </div>
+        {meal.cover_photo === null && stockPhoto !== null && imageStatus === "loaded" && <StockAttribution photo={stockPhoto} />}
       </div>
 
       <div className="flex flex-col gap-5">

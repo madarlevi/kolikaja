@@ -19,17 +19,30 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/db"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/validate"
 	"github.com/madarlevi/kolikaja/apps/api/internal/principal"
+	"github.com/madarlevi/kolikaja/apps/api/internal/stockphotos"
 )
 
 // Service implements the menu, meal, rating and recommendation use cases.
 type Service struct {
-	pool *pgxpool.Pool
-	now  func() time.Time
+	pool  *pgxpool.Pool
+	now   func() time.Time
+	stock *stockphotos.Service
 }
 
 // NewService returns the service.
 func NewService(pool *pgxpool.Pool, now func() time.Time) *Service {
 	return &Service{pool: pool, now: now}
+}
+
+// WithStockPhotos adds internet photos for dishes without a user photo (docs/DECISIONS.md T-69).
+func (s *Service) WithStockPhotos(sp *stockphotos.Service) *Service {
+	s.stock = sp
+	return s
+}
+
+// stockPhotos returns the internet photos of the dish names, keyed by stockphotos.Key.
+func (s *Service) stockPhotos(ctx context.Context, dormitoryID uuid.UUID, names []string) (map[string]*stockphotos.StockPhoto, error) {
+	return s.stock.Lookup(ctx, s.pool, dormitoryID, names)
 }
 
 const (
@@ -159,8 +172,21 @@ func (s *Service) loadMenus(ctx context.Context, dormitoryID, userID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
+	names := make([]string, 0, len(meals))
+	for _, m := range meals {
+		if m.CoverPhoto == nil {
+			names = append(names, m.Name)
+		}
+	}
+	photos, err := s.stockPhotos(ctx, dormitoryID, names)
+	if err != nil {
+		return nil, err
+	}
 	for _, meal := range meals {
 		applyExtras(&meal, extras)
+		if meal.CoverPhoto == nil {
+			meal.StockPhoto = photos[stockphotos.Key(meal.Name)]
+		}
 		i := index[meal.MenuID]
 		menus[i].Meals = append(menus[i].Meals, meal)
 	}
@@ -364,6 +390,13 @@ func (s *Service) meal(ctx context.Context, p principal.Principal, dormitoryID, 
 	}
 	d.CommentCount, d.PhotoCount = x.Comments[mealID], x.Photos[mealID]
 	d.RatingOpen, d.RatingClosesAt = ratingWindow(row, dc, s.now())
+	if d.CoverPhoto == nil {
+		photos, err := s.stockPhotos(ctx, dormitoryID, []string{d.Name})
+		if err != nil {
+			return MealDetail{}, err
+		}
+		d.StockPhoto = photos[stockphotos.Key(d.Name)]
+	}
 	return d, nil
 }
 

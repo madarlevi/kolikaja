@@ -17,17 +17,26 @@ const webCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src
 	"connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; " +
 	"form-action 'self'; frame-ancestors 'none'"
 
+// webCSPWithUnsplash also lets the browser load internet photos, which Unsplash's API terms
+// require to be hotlinked from images.unsplash.com (docs/DECISIONS.md T-69). Used only when
+// the operator configured an Unsplash key.
+const webCSPWithUnsplash = "default-src 'self'; script-src 'self'; style-src 'self'; " +
+	"img-src 'self' data: blob: https://images.unsplash.com; font-src 'self'; " +
+	"connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; " +
+	"form-action 'self'; frame-ancestors 'none'"
+
 // webApp serves the built single-page app (apps/web/dist) on the API's port. Existing files
 // are served as they are; any other path without a file extension gets index.html so the
 // client-side router can handle it.
 type webApp struct {
 	root  *os.Root
 	files fs.FS
+	csp   string
 }
 
 // newWebApp returns nil when dir is empty or has no index.html (API-only deployment).
 // The directory stays open for the life of the process.
-func newWebApp(dir string) *webApp {
+func newWebApp(dir string, allowUnsplash bool) *webApp {
 	if dir == "" {
 		return nil
 	}
@@ -41,7 +50,11 @@ func newWebApp(dir string) *webApp {
 		_ = root.Close()
 		return nil
 	}
-	return &webApp{root: root, files: files}
+	csp := webCSP
+	if allowUnsplash {
+		csp = webCSPWithUnsplash
+	}
+	return &webApp{root: root, files: files, csp: csp}
 }
 
 // Close releases the directory handle (tests).
@@ -49,7 +62,7 @@ func (a *webApp) Close() error { return a.root.Close() }
 
 func (a *webApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
-	h.Set("Content-Security-Policy", webCSP)
+	h.Set("Content-Security-Policy", a.csp)
 	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 	if name != "" && name != "index.html" {
 		if info, err := fs.Stat(a.files, name); err == nil && !info.IsDir() {

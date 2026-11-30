@@ -69,6 +69,7 @@ export function meal(name: string, category: string | null = "Leves"): Schemas["
     comment_count: 0,
     photo_count: 0,
     cover_photo: null,
+    stock_photo: null,
   };
 }
 
@@ -88,12 +89,44 @@ export function menu(date: string, meals: Schemas["MealSummary"][]): Schemas["Me
   };
 }
 
+export const stockPhoto: Schemas["StockPhoto"] = {
+  source: "unsplash",
+  image_url: "https://images.unsplash.com/photo-1?w=1080",
+  thumb_url: "https://images.unsplash.com/photo-1?w=400",
+  width: 4000,
+  height: 3000,
+  color: "#aa5522",
+  author_name: "Jane Fotos",
+  author_url: "https://unsplash.com/@jane?utm_source=kolikaja&utm_medium=referral",
+  photo_url: "https://unsplash.com/photos/abc?utm_source=kolikaja&utm_medium=referral",
+};
+
+export function dormitory(stockPhotosEnabled = true): Schemas["Dormitory"] {
+  const m = membership("admin").dormitory;
+  return {
+    id: m.id,
+    slug: m.slug,
+    name: m.name,
+    description: null,
+    city: m.city,
+    address: null,
+    visibility: "private",
+    join_policy: "invite_only",
+    timezone: "Europe/Budapest",
+    settings: { comments_enabled: true, photos_enabled: true, stock_photos_enabled: stockPhotosEnabled, rating_window_days: null },
+    member_count: 3,
+    created_at: "2026-11-01T10:00:00Z",
+    updated_at: "2026-11-01T10:00:00Z",
+    my_membership: null,
+  };
+}
+
 export function apiError(status: number, code: Schemas["ErrorCode"], requestId = "req-test-1") {
   return HttpResponse.json({ error: { code, message: code, request_id: requestId } }, { status });
 }
 
 /** Instance metadata; `setup_required` is false by default. */
-export function metaHandler(setupRequired: boolean | (() => boolean) = false) {
+export function metaHandler(setupRequired: boolean | (() => boolean) = false, stockPhotosAvailable = false) {
   return http.get(`${API}/meta`, () =>
     HttpResponse.json({
       name: "KoliKaja",
@@ -101,6 +134,7 @@ export function metaHandler(setupRequired: boolean | (() => boolean) = false) {
       server_version: "0.2.0",
       license: "AGPL-3.0-only",
       source_code_url: "https://github.com/madarlevi/kolikaja",
+      stock_photos_available: stockPhotosAvailable,
       setup_required: typeof setupRequired === "function" ? setupRequired() : setupRequired,
       dormitory_creation: "global_admins",
       legal: { privacy_policy_url: null, terms_url: null, trademarks_url: null, operator_contact: null },

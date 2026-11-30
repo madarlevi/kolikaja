@@ -557,6 +557,7 @@ one bucket, so Compose always sets it.
 | `image` | user | 600/min |
 | `invitation` | user and IP | 10/hour (protects 80-bit codes against guessing) |
 | `export` | user | 5/hour |
+| `stock-photos` | user | 20/hour (`searchStockPhotos`, `setStockPhoto`); moderators together may use at most half of the instance's Unsplash budget (T-69) |
 | per API key | key | `rate_limit_per_minute` (default 60) in addition to the bucket above |
 
 Responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; `429` adds `Retry-After`.
@@ -657,10 +658,20 @@ a DML-only runtime role is a documented hardening option for phase 3.
 - `log/slog` JSON logs with request ID, user ID (when known), route, status and duration. Redacted:
   `Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-CSRF-Token`, request bodies of auth endpoints,
   passwords, tokens, e-mail addresses in error paths.
-- No telemetry, analytics or third-party calls of any kind. The web app loads no external resources.
+- No telemetry, analytics or third-party calls of any kind, with one operator-controlled exception: when the
+  operator sets `UNSPLASH_ACCESS_KEY`, the server calls `api.unsplash.com` with the access key, the dish names of
+  the dormitory menus and moderators' search words (plus photo IDs for look-ups, link checks and the download
+  notification when a moderator chooses a photo; Unsplash sees the server's IP address), and clients load the chosen
+  images directly from `images.unsplash.com` (Unsplash requires hotlinking), so Unsplash sees the viewers' IP
+  addresses and user agents. The operator's privacy policy (`PRIVACY_POLICY_URL`) must name Unsplash as a recipient
+  (TODO(operator)). Each dormitory can switch it off; every such image is marked as an internet
+  photo (T-69). Without the key the web app loads no external resources.
 - Personal data categories and retention will be described in `PRIVACY.md` (phase 7); operators complete it.
 
 ## 16. Licensing notes
+- Internet photos (T-69) are not part of KoliKaja and not covered by AGPL-3.0-only: they stay on Unsplash under the
+  Unsplash License and the Unsplash API Guidelines (hotlinked, credited "Photo by <author> on Unsplash" with
+  referral links wherever shown). Forks that keep the feature must keep the credit.
 The project is licensed AGPL-3.0-only (DECISIONS D-04). Because users interact with the software over a
 network, AGPL-3.0 section 13 requires that users of a **modified** version are offered its source. The design
 supports this: `GET /meta` returns `source_code_url` (configurable with `SOURCE_CODE_URL`), and every client

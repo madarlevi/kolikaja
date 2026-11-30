@@ -439,5 +439,33 @@
       "deleteConfirm": "To confirm, type the short identifier: {{slug}}",
       "deleteFinal": "Delete permanently"
     }
+  },
+  "stockPhoto": {
+    "badge": {
+      "stock": "Internet photo",
+      "user": "User photo"
+    },
+    "byline": "Photo: {{author}} / Unsplash",
+    "photoBy": "Photo:",
+    "setting": {
+      "label": "Internet photos (Unsplash) instead of the dish image when there is no user photo",
+      "hint": "The server sends dish names (and moderators' search words) to Unsplash, and visitors' browsers load the images directly from Unsplash's servers, so their IP addresses reach Unsplash."
+    },
+    "admin": {
+      "open": "Photo",
+      "openNamed": "Internet photo: {{name}}",
+      "title": "Internet photo: {{name}}",
+      "description": "Choose an Unsplash photo for this dish name, or let the server pick one.",
+      "search": "Search",
+      "searchAction": "Search",
+      "noResults": "No results.",
+      "choose": "Choose photo by {{author}}",
+      "auto": "Automatic",
+      "none": "No internet photo",
+      "saved": "Photo set.",
+      "savedAuto": "Automatic photo set.",
+      "savedNone": "No internet photo will be shown for this dish.",
+      "attribution": "Photos: Unsplash. The photographer is credited next to the chosen photo."
+    }
   }
 }

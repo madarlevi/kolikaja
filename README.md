@@ -187,6 +187,9 @@ Nothing needs to be configured. To change a setting, add it under `environment:`
 | `TRUSTED_PROXIES` | empty | CIDR ranges of reverse proxies whose `X-Forwarded-For` header is trusted |
 | `PRIVACY_POLICY_URL`, `TERMS_URL`, `TRADEMARKS_URL`, `OPERATOR_CONTACT` | empty | Your legal links and contact, shown in the apps |
 | `SOURCE_CODE_URL` | this repository | Where users can get the source code. Change it if you run a modified version (AGPL-3.0) |
+| `UNSPLASH_ACCESS_KEY` | empty | Your [Unsplash API](https://unsplash.com/developers) access key. Turns on internet photos for dishes without a user photo (marked "Internetes fotó", credited to the photographer; each dormitory can switch them off). The server sends the dish names (and moderators' search words) to Unsplash, and the images load directly from Unsplash, which then sees the visitors' IP addresses; name Unsplash in your privacy policy. Keep the key private (it can also be read from a file with `UNSPLASH_ACCESS_KEY_FILE`) |
+| `UNSPLASH_REQUESTS_PER_HOUR` | `40` | Unsplash request budget of the server (as of 2026-11: demo keys allow 50 per hour, approved production keys 1000); moderators may use at most half |
+| `UNSPLASH_APP_NAME` | `kolikaja` | Application name for the Unsplash attribution links |
 
 To use another host port, change the left side of the port mapping, for example `- 8090:8080`.
 To pin a version instead of following the newest release, change the image tag, for example

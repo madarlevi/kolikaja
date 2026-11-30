@@ -212,3 +212,45 @@ func TestLogValueHasNoSecrets(t *testing.T) {
 		t.Errorf("secret material in log value: %s", s)
 	}
 }
+
+func TestUnsplashSettings(t *testing.T) {
+	c, err := Load(env(base()), files(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.StockPhotosAvailable() || c.UnsplashAppName != "kolikaja" || c.UnsplashRequestsPerHour != 40 {
+		t.Errorf("defaults: available=%v app=%q budget=%d", c.StockPhotosAvailable(), c.UnsplashAppName, c.UnsplashRequestsPerHour)
+	}
+
+	key := "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd" //nolint:gosec // #nosec G101 -- fake key for the test.
+	e := base()
+	e["UNSPLASH_ACCESS_KEY"], e["UNSPLASH_APP_NAME"], e["UNSPLASH_REQUESTS_PER_HOUR"] = key, "koli_test", "50"
+	c, err = Load(env(e), files(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.StockPhotosAvailable() || c.UnsplashAppName != "koli_test" || c.UnsplashRequestsPerHour != 50 {
+		t.Errorf("configured: %+v", c)
+	}
+	if s := c.LogValue().String(); strings.Contains(s, key) || !strings.Contains(s, "stock_photos=true") {
+		t.Errorf("log value: %s", s)
+	}
+
+	e = base()
+	e["UNSPLASH_ACCESS_KEY_FILE"] = "/run/secrets/unsplash"
+	if c, err = Load(env(e), files(map[string]string{"/run/secrets/unsplash": key + "\n"})); err != nil || c.UnsplashAccessKey != key {
+		t.Errorf("key file: %v %q", err, c.UnsplashAccessKey)
+	}
+
+	for name, value := range map[string]string{
+		"UNSPLASH_ACCESS_KEY":        "short",
+		"UNSPLASH_APP_NAME":          "has space",
+		"UNSPLASH_REQUESTS_PER_HOUR": "9999",
+	} {
+		e = base()
+		e[name] = value
+		if _, err := Load(env(e), files(nil)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%q: want error, got %v", name, value, err)
+		}
+	}
+}

@@ -10,7 +10,7 @@ info:
   # Contract release version. It equals the release tag without "v" (checked by
   # .github/workflows/release.yml); the URL version of the API is /api/v1 independently.
   # 0.x: the contract may still change before the first stable release.
-  version: 0.3.0
+  version: 0.4.0
   summary: Multi-dormitory food menu and community rating platform.
   description: |
     REST API shared by the KoliKaja web, Android and iOS clients and by server-to-server integrations.
@@ -1941,6 +1941,97 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /dormitories/{dormitoryId}/stock-photos:
+    parameters:
+      - $ref: '#/components/parameters/DormitoryId'
+    put:
+      tags: [menus]
+      operationId: setStockPhoto
+      summary: Choose the internet photo for a dish name
+      description: |
+        Sets which Unsplash photo is shown for a dish name of this dormitory when the dish has no user photo
+        (`mode: unsplash` with `unsplash_id` from `searchStockPhotos`), turns internet photos off for that name
+        (`none`) or lets the server choose again (`auto`). The server checks that the photo exists and loads before
+        saving it. The dish name must belong to a dish on this dormitory's menus (`422`, field `dish_name`,
+        `invalid_value`). Moderators together may use at most half of the instance's Unsplash request budget
+        (`429`). `403 feature_disabled` when the instance has no Unsplash key or the dormitory turned the feature
+        off; `503 service_unavailable` when Unsplash cannot be reached.
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      x-required-role: moderator
+      x-rate-limit: stock-photos
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetStockPhotoRequest'
+      responses:
+        '200':
+          description: The entry for the dish name.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockPhotoEntry'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /dormitories/{dormitoryId}/stock-photos/search:
+    parameters:
+      - $ref: '#/components/parameters/DormitoryId'
+    get:
+      tags: [menus]
+      operationId: searchStockPhotos
+      summary: Search Unsplash for a dish photo
+      description: |
+        Searches Unsplash through the server (the access key never reaches clients) for photos a moderator can
+        choose with `setStockPhoto`. Counts against the instance's Unsplash request budget (`429` when it is used
+        up). `403 feature_disabled` when the instance has no Unsplash key or the dormitory turned the feature off.
+      security:
+        - cookieAuth: []
+        - bearerAuth: []
+      x-required-role: moderator
+      x-rate-limit: stock-photos
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+      responses:
+        '200':
+          description: Up to 30 candidates, best first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockPhotoSearchResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /dormitories/{dormitoryId}/menus/import:
     parameters:
       - $ref: '#/components/parameters/DormitoryId'
@@ -4122,6 +4213,20 @@ components:
               code: not_found
               message: Resource not found.
               request_id: 01JDXK3Q6ZC2M4V8RXM9Y7T5PA
+    ServiceUnavailable:
+      description: An external service the operation needs (for example Unsplash) cannot be reached (`service_unavailable`).
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: service_unavailable
+              message: The photo service is unavailable.
+              request_id: 01JDXK3Q6ZC2M4V8RXM9Y7T5PA
     Conflict:
       description: |
         The request conflicts with the current state: `already_exists`, `already_member`,
@@ -4346,7 +4451,7 @@ components:
     # ---------------------------------------------------------------- meta
     InstanceMeta:
       type: object
-      required: [name, api_version, server_version, license, source_code_url, dormitory_creation, setup_required, limits, legal]
+      required: [name, api_version, server_version, license, source_code_url, dormitory_creation, setup_required, stock_photos_available, limits, legal]
       properties:
         name:
           type: string
@@ -4354,6 +4459,11 @@ components:
         setup_required:
           type: boolean
           description: True on a new instance without any account, until the first administrator is created with `completeSetup`.
+        stock_photos_available:
+          type: boolean
+          description: |
+            True when the operator configured an Unsplash access key, so dormitories can show internet photos for
+            dishes without a user photo (docs/DECISIONS.md T-69).
         api_version:
           type: string
           const: v1
@@ -4960,15 +5070,126 @@ components:
           type: integer
           minimum: 0
 
+    StockPhoto:
+      type: object
+      description: |
+        Photo from Unsplash chosen for a dish name of the dormitory (docs/DECISIONS.md T-69). Unsplash's API terms
+        apply: clients load the image directly from `image_url` / `thumb_url` (hotlinking, no copies), show the
+        attribution "Photo: <author_name> / Unsplash" linking to `author_url` and `photo_url` wherever the image is
+        shown (also on cards), and mark the image as an internet photo. When the image fails to load, clients show
+        the placeholder.
+      required: [source, image_url, thumb_url, width, height, color, author_name, author_url, photo_url]
+      properties:
+        source:
+          type: string
+          const: unsplash
+        image_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://images\.unsplash\.com/'
+          description: About 1080 px wide. Clients load only `https://images.unsplash.com/` URLs.
+        thumb_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://images\.unsplash\.com/'
+          description: About 400 px wide.
+        width:
+          type: integer
+          minimum: 1
+        height:
+          type: integer
+          minimum: 1
+        color:
+          type: [string, 'null']
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          description: Dominant colour, usable as the background while loading.
+        author_name:
+          type: string
+          maxLength: 200
+        author_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://unsplash\.com/'
+          description: The photographer's Unsplash profile (with the referral parameters).
+        photo_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: '^https://unsplash\.com/'
+          description: The photo's page on Unsplash (with the referral parameters).
+    StockPhotoCandidate:
+      allOf:
+        - $ref: '#/components/schemas/StockPhoto'
+        - type: object
+          required: [unsplash_id]
+          properties:
+            unsplash_id:
+              $ref: '#/components/schemas/UnsplashId'
+    UnsplashId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,64}$'
+    StockPhotoSearchResult:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: array
+          maxItems: 30
+          items:
+            $ref: '#/components/schemas/StockPhotoCandidate'
+    SetStockPhotoRequest:
+      type: object
+      additionalProperties: false
+      required: [dish_name, mode]
+      properties:
+        dish_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Dish name as on the menu; matched case-insensitively with collapsed spaces.
+        mode:
+          type: string
+          enum: [unsplash, none, auto]
+          description: |
+            `unsplash`: use the photo `unsplash_id` for this dish name. `none`: never show an internet photo for this
+            dish name. `auto`: forget the choice; the server picks a photo automatically again.
+        unsplash_id:
+          $ref: '#/components/schemas/UnsplashId'
+    StockPhotoEntry:
+      type: object
+      required: [dish_name, status, photo, updated_at]
+      properties:
+        dish_name:
+          type: string
+        status:
+          type: string
+          enum: [auto, chosen, none, pending, broken]
+          description: |
+            `auto`: picked by the server; `chosen`: picked by a moderator; `none`: no internet photo for this name;
+            `pending`: the automatic search is queued; `broken`: the photo is no longer available.
+        photo:
+          oneOf:
+            - $ref: '#/components/schemas/StockPhoto'
+            - type: 'null'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
     # ---------------------------------------------------------------- dormitories and members
     DormitorySettings:
       type: object
-      required: [comments_enabled, photos_enabled, rating_window_days]
+      required: [comments_enabled, photos_enabled, stock_photos_enabled, rating_window_days]
       properties:
         comments_enabled:
           type: boolean
         photos_enabled:
           type: boolean
+        stock_photos_enabled:
+          type: boolean
+          description: |
+            Show Unsplash photos for dishes without a user photo (default true). Effective only when the instance
+            offers them (`InstanceMeta.stock_photos_available`).
         rating_window_days:
           type: [integer, 'null']
           minimum: 1
@@ -5068,6 +5289,8 @@ components:
         comments_enabled:
           type: boolean
         photos_enabled:
+          type: boolean
+        stock_photos_enabled:
           type: boolean
         rating_window_days:
           type: [integer, 'null']
@@ -5564,7 +5787,7 @@ components:
           $ref: '#/components/schemas/PhotoUrls'
     MealSummary:
       type: object
-      required: [id, menu_id, category, name, description, allergens, allergen_note, position, stats, my_rating, my_recommendation, comment_count, photo_count, cover_photo]
+      required: [id, menu_id, category, name, description, allergens, allergen_note, position, stats, my_rating, my_recommendation, comment_count, photo_count, cover_photo, stock_photo]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -5605,9 +5828,17 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PhotoRef'
             - type: 'null'
+        stock_photo:
+          description: |
+            Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo exists,
+            when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
+            `cover_photo` first, then `stock_photo`, then the placeholder.
+          oneOf:
+            - $ref: '#/components/schemas/StockPhoto'
+            - type: 'null'
     MealDetail:
       type: object
-      required: [id, menu, category, name, description, allergens, allergen_note, position, stats, my_rating, my_recommendation, comment_count, photo_count, cover_photo, rating_open, rating_closes_at]
+      required: [id, menu, category, name, description, allergens, allergen_note, position, stats, my_rating, my_recommendation, comment_count, photo_count, cover_photo, stock_photo, rating_open, rating_closes_at]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -5656,6 +5887,14 @@ components:
         cover_photo:
           oneOf:
             - $ref: '#/components/schemas/PhotoRef'
+            - type: 'null'
+        stock_photo:
+          description: |
+            Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo exists,
+            when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
+            `cover_photo` first, then `stock_photo`, then the placeholder.
+          oneOf:
+            - $ref: '#/components/schemas/StockPhoto'
             - type: 'null'
         rating_open:
           type: boolean

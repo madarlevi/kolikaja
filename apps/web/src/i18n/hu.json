@@ -439,5 +439,33 @@
       "deleteConfirm": "A megerősítéshez írd be a rövid azonosítót: {{slug}}",
       "deleteFinal": "Végleges törlés"
     }
+  },
+  "stockPhoto": {
+    "badge": {
+      "stock": "Internetes fotó",
+      "user": "Felhasználói fotó"
+    },
+    "byline": "Fotó: {{author}} / Unsplash",
+    "photoBy": "Fotó:",
+    "setting": {
+      "label": "Internetes fotók (Unsplash) az étel képe helyett, ha nincs felhasználói fotó",
+      "hint": "A kollégium ételneveit (és a moderátorok keresőszavait) a szerver elküldi az Unsplashnek, a képeket pedig a látogatók böngészője közvetlenül az Unsplash szervereiről tölti be, így az IP-címük az Unsplashhez jut."
+    },
+    "admin": {
+      "open": "Fotó",
+      "openNamed": "Internetes fotó: {{name}}",
+      "title": "Internetes fotó: {{name}}",
+      "description": "Válassz egy Unsplash-fotót ehhez az ételnévhez, vagy bízd a szerverre.",
+      "search": "Keresés",
+      "searchAction": "Keresés",
+      "noResults": "Nincs találat.",
+      "choose": "Fotó kiválasztása, készítő: {{author}}",
+      "auto": "Automatikus",
+      "none": "Ne legyen internetes fotó",
+      "saved": "Fotó beállítva.",
+      "savedAuto": "Automatikus fotó beállítva.",
+      "savedNone": "Ehhez az ételhez nem jelenik meg internetes fotó.",
+      "attribution": "Fotók: Unsplash. A kiválasztott fotó mellett a készítő neve is megjelenik."
+    }
   }
 }

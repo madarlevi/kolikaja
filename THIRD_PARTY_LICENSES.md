@@ -76,3 +76,10 @@ the Go binaries and are not part of the published image.
 The website ships the Inter typeface (`@fontsource-variable/inter` 5.3.0, SIL Open Font License 1.1,
 `site/assets/fonts/OFL.txt`, https://github.com/rsms/inter) and inline SVG paths of Lucide icons (`lucide-react`
 1.83.0, ISC with MIT portions from Feather, https://lucide.dev). Their notices are in `site/THIRD_PARTY.txt`, which is published with the site.
+
+## Internet photos (Unsplash, optional)
+
+When an operator sets `UNSPLASH_ACCESS_KEY` (docs/DECISIONS.md T-69), dish images without a user photo come from
+Unsplash. They are not shipped with KoliKaja and not covered by its licence: clients load them directly from
+`images.unsplash.com` under the [Unsplash License](https://unsplash.com/license) and the Unsplash API Guidelines,
+and show the photographer and Unsplash with links wherever an image appears.

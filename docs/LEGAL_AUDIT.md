@@ -83,7 +83,7 @@ establish compliance.
 | 7 Trademarks | NOT CHECKED (TRADEMARKS.md, phase 7) | Web legal notice now states that the AGPL licenses the code, not the name; ARCHITECTURE §14 says the TRADEMARKS.md link follows in phase 7. |
 | 8 Disclaimer | NOT CHECKED (DISCLAIMER.md, phase 7) | AGPL no-warranty sentence in the web app (Hungarian wording corrected); allergen notice present. |
 | 9 Third-party licences | FAIL → fixed | High: the image's web stage had no `LICENSE`, so the build could not copy it (Dockerfile now copies it; smoke test checks `/LICENSE.txt`). Low: Rolldown's injected runtime added (92 packages); table, golang build image and T-60 text corrected. |
-| 10 Privacy | NOT CHECKED (PRIVACY.md, phase 7) | The built web app loads no external resources. |
+| 10 Privacy | NOT CHECKED (PRIVACY.md, phase 7) | The built web app loads no external resources (true without `UNSPLASH_ACCESS_KEY`; with it, images load from Unsplash, T-69, added 2026-11-30). |
 
 Also fixed: contract `servers` description (no bundled proxy since T-54), test host `kolikaja.test`, README no
 longer names other products. Open `TODO(operator)` items: security contact (SECURITY.md), legal URLs and contact

@@ -106,7 +106,7 @@ Row C (text left): `server`/`shield-check` privacy; no screenshot, a three-item 
 | B bullets | Átlag és értékelések száma / Ajánlom, nem ajánlom / Egy koppintásos értékelés | Average and number of ratings / Recommend, not recommend / One-tap rating |
 | B caption | Mai étlap telefonon. Demó adatokkal. | Today's menu on a phone. Demo data. |
 | C h3 | A te szervered, a te adataid | Your server, your data |
-| C text | Nincs telemetria, nincs követés, nincsenek külső betöltések. Minden adat a te szervereden marad. | No telemetry, no tracking. All data stays on your own server. |
+| C text | Nincs telemetria, nincs követés; minden adat a te szervereden marad. Külső szolgáltatás csak az üzemeltető által bekapcsolt Unsplash-fotóknál (T-69). | No telemetry, no tracking; all data stays on your own server. An outside service is used only for Unsplash photos when the operator turns them on (T-69). |
 | C cards | `server` Saját szerver: egyetlen Docker-konténer és egy adatbázis. / `shield-check` Nincs követés: semmit nem küldünk máshová. / `languages` Magyarul először: a felület magyar, angolul is elérhető. | `server` Your own server: one Docker container and a database. / `shield-check` No tracking: nothing is sent anywhere else. / `languages` Hungarian first: the interface is Hungarian, English is available. |
 
 ### 5.4 Administration (`#kollegium-admin` / `#admin`) – image row, text right

@@ -125,6 +125,7 @@ func validateCreate(req CreateRequest) (newDormitory, error) {
 		Timezone:        "Europe/Budapest",
 		CommentsEnabled: true,
 		PhotosEnabled:   true,
+		StockPhotos:     true,
 	}
 	if len(d.Slug) < 3 || len(d.Slug) > 64 || !slugPattern.MatchString(d.Slug) {
 		v.Add("slug", "invalid_format")
@@ -150,6 +151,9 @@ func validateCreate(req CreateRequest) (newDormitory, error) {
 		}
 		if st.PhotosEnabled != nil {
 			d.PhotosEnabled = *st.PhotosEnabled
+		}
+		if st.StockPhotosEnabled != nil {
+			d.StockPhotos = *st.StockPhotosEnabled
 		}
 		if st.RatingWindowDays != nil {
 			if *st.RatingWindowDays < 1 || *st.RatingWindowDays > 365 {

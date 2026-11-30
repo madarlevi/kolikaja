@@ -38,6 +38,7 @@ type UpdateRequest struct {
 type SettingsUpdate struct {
 	CommentsEnabled  httpx.Optional[bool] `json:"comments_enabled"`
 	PhotosEnabled    httpx.Optional[bool] `json:"photos_enabled"`
+	StockPhotos      httpx.Optional[bool] `json:"stock_photos_enabled"`
 	RatingWindowDays httpx.Optional[int]  `json:"rating_window_days"`
 }
 
@@ -60,6 +61,7 @@ func (s *Service) Update(ctx context.Context, p principal.Principal, id uuid.UUI
 		ID: id, Slug: cur.Slug, Name: cur.Name, Description: cur.Description, City: cur.City, Address: cur.Address,
 		Visibility: cur.Visibility, JoinPolicy: cur.JoinPolicy, Timezone: cur.Timezone,
 		CommentsEnabled: cur.Settings.CommentsEnabled, PhotosEnabled: cur.Settings.PhotosEnabled, RatingWindowDays: cur.Settings.RatingWindowDays,
+		StockPhotos: cur.Settings.StockPhotosEnabled,
 	}
 	var v validate.Collector
 	changed := false
@@ -123,6 +125,9 @@ func (s *Service) Update(ctx context.Context, p principal.Principal, id uuid.UUI
 		if st.PhotosEnabled.Set && !st.PhotosEnabled.Null {
 			d.PhotosEnabled = st.PhotosEnabled.Value
 		}
+		if st.StockPhotos.Set && !st.StockPhotos.Null {
+			d.StockPhotos = st.StockPhotos.Value
+		}
 		if st.RatingWindowDays.Set {
 			d.RatingWindowDays = st.RatingWindowDays.Ptr()
 			if d.RatingWindowDays != nil && (*d.RatingWindowDays < 1 || *d.RatingWindowDays > 365) {
@@ -141,10 +146,10 @@ func (s *Service) Update(ctx context.Context, p principal.Principal, id uuid.UUI
 		_, err := tx.Exec(ctx, `
 			UPDATE dormitories SET slug = $2, name = $3, description = $4, city = $5, address = $6, visibility = $7,
 			       join_policy = $8, timezone = $9, comments_enabled = $10, photos_enabled = $11, rating_window_days = $12,
-			       updated_at = $13
+			       updated_at = $13, stock_photos_enabled = $14
 			WHERE id = $1 AND deleted_at IS NULL`,
 			id, d.Slug, d.Name, d.Description, d.City, d.Address, d.Visibility, d.JoinPolicy, d.Timezone,
-			d.CommentsEnabled, d.PhotosEnabled, d.RatingWindowDays, now)
+			d.CommentsEnabled, d.PhotosEnabled, d.RatingWindowDays, now, d.StockPhotos)
 		if db.Is(err, db.UniqueViolation, "dormitories_slug_key") {
 			return errSlugTaken
 		}

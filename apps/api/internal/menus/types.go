@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/madarlevi/kolikaja/apps/api/internal/stockphotos"
 )
 
 // Category is the contract schema MealCategory.
@@ -46,6 +48,8 @@ type MealSummary struct {
 	CommentCount     int       `json:"comment_count"`
 	PhotoCount       int       `json:"photo_count"`
 	CoverPhoto       *struct{} `json:"cover_photo"`
+	// StockPhoto is the internet photo shown when there is no user photo (docs/DECISIONS.md T-69).
+	StockPhoto *stockphotos.StockPhoto `json:"stock_photo"`
 }
 
 // MenuRef is the menu part of MealDetail.
@@ -58,22 +62,23 @@ type MenuRef struct {
 
 // MealDetail is the contract schema MealDetail.
 type MealDetail struct {
-	ID               uuid.UUID  `json:"id"`
-	Menu             MenuRef    `json:"menu"`
-	Category         *Category  `json:"category"`
-	Name             string     `json:"name"`
-	Description      *string    `json:"description"`
-	Allergens        *[]string  `json:"allergens"`
-	AllergenNote     *string    `json:"allergen_note"`
-	Position         int        `json:"position"`
-	Stats            Stats      `json:"stats"`
-	MyRating         *int       `json:"my_rating"`
-	MyRecommendation *string    `json:"my_recommendation"`
-	CommentCount     int        `json:"comment_count"`
-	PhotoCount       int        `json:"photo_count"`
-	CoverPhoto       *struct{}  `json:"cover_photo"`
-	RatingOpen       bool       `json:"rating_open"`
-	RatingClosesAt   *time.Time `json:"rating_closes_at"`
+	ID               uuid.UUID               `json:"id"`
+	Menu             MenuRef                 `json:"menu"`
+	Category         *Category               `json:"category"`
+	Name             string                  `json:"name"`
+	Description      *string                 `json:"description"`
+	Allergens        *[]string               `json:"allergens"`
+	AllergenNote     *string                 `json:"allergen_note"`
+	Position         int                     `json:"position"`
+	Stats            Stats                   `json:"stats"`
+	MyRating         *int                    `json:"my_rating"`
+	MyRecommendation *string                 `json:"my_recommendation"`
+	CommentCount     int                     `json:"comment_count"`
+	PhotoCount       int                     `json:"photo_count"`
+	CoverPhoto       *struct{}               `json:"cover_photo"`
+	StockPhoto       *stockphotos.StockPhoto `json:"stock_photo"`
+	RatingOpen       bool                    `json:"rating_open"`
+	RatingClosesAt   *time.Time              `json:"rating_closes_at"`
 }
 
 // Menu is the contract schema Menu.
