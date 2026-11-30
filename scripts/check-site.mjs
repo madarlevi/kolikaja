@@ -26,7 +26,9 @@ for(const [f,lang] of [['index.html','hu'],['en/index.html','en']]){
   if(!html.includes('AGPL-3.0-only'))bad('spdx');
   for(const l of labels){ if(!html.includes('>'+l+'<'))bad('label '+l); }
   const dec=html.split('<code id="compose">')[1].split('</code>')[0].replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
-  if(dec!==yaml+'\n')bad('yaml differs from README');
+  // Comments may be translated (the Hungarian page); everything else must equal README's YAML.
+  const bare=t=>t.replace(/\r/g,'').split('\n').map(l=>l.replace(/\s*#.*$/,'')).join('\n');
+  if(bare(dec)!==bare(yaml+'\n'))bad('yaml differs from README (comments ignored)');
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);
   if(new Set(ids).size!==ids.length)bad('duplicate ids');
   let n=0;

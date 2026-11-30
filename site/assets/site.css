@@ -108,11 +108,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .logo .kaja { color: var(--accent); }
 .logo-mark { width: 1.5rem; height: 1.5rem; flex: none; }
 .nav { display: flex; gap: 0.25rem; order: 3; width: 100%; overflow-x: auto; }
-.nav a, .langs a, .gh-link { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; justify-content: center; padding: 0 0.75rem; color: var(--text); text-decoration: none; border-radius: 12px; font-weight: 500; white-space: nowrap; }
-.nav a:hover, .langs a:hover, .gh-link:hover { color: var(--accent); }
+.nav a, .langs a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 2.75rem; justify-content: center; padding: 0 0.75rem; color: var(--text); text-decoration: none; border-radius: 12px; font-weight: 500; white-space: nowrap; }
+.nav a:hover, .langs a:hover { color: var(--accent); }
 .header-tools { display: flex; align-items: center; gap: 0.25rem; }
 .langs { display: flex; }
-.langs a[aria-current="true"] { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 0.3em; }
+.langs a[aria-current="true"] { background: var(--accent); color: var(--on-accent); font-weight: 700; text-decoration: none; }
+.langs a[aria-current="true"]:hover { color: var(--on-accent); }
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; background: transparent; color: var(--text); border: 1px solid var(--border-strong); border-radius: 12px; cursor: pointer; transition: color 200ms ease-out, border-color 200ms ease-out; }
 .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
 .icon-moon { display: none; }
@@ -146,11 +147,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .hero-shot img.only-wide { max-width: 100%; }
 
 /* Rating board */
-.rating-list { background: var(--surface); border-radius: 16px; padding: 0.5rem 1rem; outline: 1px solid color-mix(in srgb, var(--border-strong) 40%, transparent); outline-offset: -1px; }
+.rating-list { counter-reset: rating; list-style: none; background: var(--surface); border-radius: 16px; padding: 0.5rem 1rem; outline: 1px solid color-mix(in srgb, var(--border-strong) 40%, transparent); outline-offset: -1px; }
 .alt-bg .rating-list, .alt-bg .card, .alt-bg .code-card, .alt-bg .banner { background: var(--raised); }
-.rating-row { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 0; }
+.rating-row { counter-increment: rating; display: flex; align-items: center; gap: 1rem; padding: 0.75rem 0; }
 .rating-row + .rating-row { border-top: 1px solid color-mix(in srgb, var(--border-strong) 40%, transparent); }
 .badge { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; border-radius: 9999px; font-weight: 700; font-size: 1.25rem; color: var(--badge-text); }
+.badge::before { content: counter(rating); }
 .badge-1 { background: var(--rating-1); }
 .badge-2 { background: var(--rating-2); }
 .badge-3 { background: var(--rating-3); }
@@ -175,7 +177,11 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .card p { margin: 0.75rem 0 0; }
 .card p:first-of-type { margin-top: 0.75rem; }
 .app p { margin-bottom: 0; }
-.chip-status { display: inline-block; padding: 0.125rem 0.75rem; border-radius: 9999px; border: 1px solid var(--border-strong); font-size: 0.875rem; font-weight: 600; }
+.chip-status { --status: var(--border-strong); display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.125rem 0.75rem; border-radius: 9999px; border: 1px solid var(--status); background: color-mix(in srgb, var(--status) 15%, transparent); color: var(--text); font-size: 0.875rem; font-weight: 600; }
+.chip-status::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: var(--status); flex: none; }
+.status-available { --status: var(--rating-5); }
+.status-test { --status: var(--rating-3); }
+.status-dev { --status: var(--focus); }
 .chips { display: grid; gap: 0.75rem; grid-template-columns: minmax(0, 1fr); margin: 1.5rem 0 2rem; }
 .chip { display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem 1rem; min-height: 2.75rem; font-weight: 500; }
 .chip .icon { color: var(--accent); }
@@ -197,19 +203,25 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .code-card pre { margin: 0; padding: 1rem; overflow-x: auto; font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; tab-size: 2; }
 .code-card pre code { background: none; padding: 0; font: inherit; white-space: pre; overflow-wrap: normal; }
 .notes { margin-top: 1.5rem; max-width: 52rem; }
+.callout { --callout: var(--focus); display: flex; gap: 0.75rem; align-items: flex-start; border-left: 4px solid var(--callout); border-radius: 12px; background: color-mix(in srgb, var(--callout) 12%, var(--surface)); color: var(--text); padding: 1rem 1.25rem; margin: 2rem 0 0; }
+.callout > .icon { color: var(--callout); margin-top: 0.1rem; }
+.callout p { margin: 0; }
+.callout-warn { --callout: var(--rating-2); margin: 0 0 1.5rem; }
+.callout-title { margin-bottom: 0.5rem !important; }
+.callout ul { display: grid; gap: 0.5rem; list-style: disc; padding-left: 1.25rem; }
+.callout-info { --callout: var(--focus); }
+.narrow > .callout { margin: 0 0 2rem; }
 
 /* Footer */
-.site-footer { background: var(--surface); padding: 3rem 0; margin-top: 0; border-top: 1px solid color-mix(in srgb, var(--border-strong) 40%, transparent); }
-.footer-grid { display: grid; gap: 2rem; grid-template-columns: minmax(0, 1fr); }
-.foot-links a { display: inline-flex; align-items: center; min-height: 2.75rem; }
-.legal p { margin-bottom: 0.5rem; }
+.site-footer { background: var(--surface); padding: 2rem 0; margin-top: 0; border-top: 1px solid color-mix(in srgb, var(--border-strong) 40%, transparent); }
+.footer-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1.5rem; }
+.footer-line { margin: 0; }
 
 /* Tablet and up */
 @media (min-width: 37.5rem) {
   .btns { flex-direction: row; flex-wrap: wrap; }
   .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cards.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .footer-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .section { padding: 4rem 0; }
 }
 @media (max-width: 37.5rem) {
@@ -245,3 +257,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* The closing section is the last one: give it at least a screen of height (minus the sticky header
+   offset) so the "Nyílt forráskód" / "Open source" nav link can scroll it to the top. */
+#kozosseg, #community { min-height: calc(100vh - 5rem); min-height: calc(100svh - 5rem); }

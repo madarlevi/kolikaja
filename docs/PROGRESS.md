@@ -406,6 +406,13 @@ Maintainer request: a website on GitHub Pages to promote the app, jellyfin.org a
   AS IS warranty line pointing to licence sections 15–16; full Lucide licence (ISC + Feather MIT) and versions of
   Inter and Lucide; no time or "trust" promises; no untested Raspberry Pi claim (also in README); GitHub account
   needed for the Android test builds. Open: trademark notice in the footer once TRADEMARKS.md exists (phase 7).
+- [x] Maintainer review of the live site (2026-11-30), fixed: second phone screenshot replaced by a new week view
+  (`week-phone.png`); nav label "Nyílt forráskód" matches its section, which now has a screen's height so the anchor
+  scrolls it to the top; rating list numbered once (CSS counter badges, `aria-hidden`); Hungarian comment in the
+  compose block (the checker compares the YAML without comments); first-start security steps in a warning box above
+  the code; AS IS and allergen notes as visible notes in their sections; main GitHub link only in the hero and the
+  closing section; one-row footer; coloured platform status badges; filled active-language pill. Rating labels
+  unchanged (maintainer's choice). Checked in headless Edge: anchors, numbering, both themes, 390 px, no overflow.
 - [ ] Maintainer: enable GitHub Pages once (Settings → Pages → Source: GitHub Actions), then the site is published
   on the next push to `main` that touches `site/` (or run the "Website" workflow by hand).
 
