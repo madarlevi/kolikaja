@@ -416,6 +416,23 @@ Maintainer request: a website on GitHub Pages to promote the app, jellyfin.org a
 - [ ] Maintainer: enable GitHub Pages once (Settings → Pages → Source: GitHub Actions), then the site is published
   on the next push to `main` that touches `site/` (or run the "Website" workflow by hand).
 
+## Session 8 – GitLab backup, GitLab CI, Pages, registry and Docker Hub (2026-11-30)
+Maintainer request: copies of all repositories on GitLab as a backup, GitLab CI/CD like GitHub's, GitLab Pages,
+the container registry, and the image on Docker Hub. Decision T-68.
+- [x] GitLab projects `madarlevi/kolikaja` (12 branches, tags v0.1.0, v0.3.0), `kolikaja-android` (5 branches,
+  v0.3.0), `kolikaja-ios` (2 branches) created public and filled once from bare clones of GitHub; `main` of each
+  verified equal to GitHub.
+- [x] `.github/workflows/mirror.yml` (main repo; the mobile repos get the same): pushes each pushed branch or tag.
+- [x] `.gitlab-ci.yml`: valid according to the GitLab lint API; the dry run answers "Identity verification is
+  required in order to run CI jobs", so no GitLab pipeline has run yet.
+- [x] Docker Hub in `.github/workflows/images.yml` (optional on `DOCKERHUB_USERNAME` + `DOCKERHUB_TOKEN`);
+  `release.yml` passes secrets to it.
+- [x] GitHub CI database job runs `./tests/...` (now includes `tests/firstrun`).
+- [ ] Maintainer: verify the GitLab account; create a GitLab token (`write_repository`) and store it as the
+  GitHub secret `GITLAB_MIRROR_TOKEN` in all three repositories; create a Docker Hub access token and store
+  `DOCKERHUB_USERNAME` (variable) and `DOCKERHUB_TOKEN` (secret) in madarlevi/kolikaja. Then the first GitLab
+  pipeline, the GitLab Pages site and the Docker Hub image are verified.
+
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)
 - [~] Auth: register, login, logout, refresh rotation, reuse detection (session 3); sessions list, password change, account deletion open

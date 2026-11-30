@@ -70,3 +70,5 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/images.yml
+    # Docker Hub login (DOCKERHUB_TOKEN) is used by the called workflow when set.
+    secrets: inherit
