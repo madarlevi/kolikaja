@@ -3,6 +3,8 @@
 
 # KoliKaja
 
+**Website: [madarlevi.github.io/kolikaja](https://madarlevi.github.io/kolikaja/)**
+
 KoliKaja is a self-hostable menu and community rating platform for dormitories
 (kollégiumok). Residents see today's and this week's menu of their dormitory and rate each
 meal with one tap on a five-step scale:
@@ -42,7 +44,7 @@ at the same address. The mobile apps live in separate repositories:
 
 You need Docker with the Compose plugin (Docker Desktop on Windows and macOS, or Docker
 Engine with `docker compose` on Linux). GitHub builds the image (`ghcr.io/madarlevi/kolikaja`,
-for `linux/amd64` and `linux/arm64`, e.g. a Raspberry Pi 4/5), so there is nothing to build.
+for `linux/amd64` and `linux/arm64`), so there is nothing to build.
 
 1. Create a folder, for example `kolikaja`.
 2. In it, create a file called `docker-compose.yml`.

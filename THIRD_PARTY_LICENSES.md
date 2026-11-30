@@ -70,3 +70,9 @@ rest of Vite, Rolldown and Tailwind CSS with their dependencies, TypeScript, ESL
 openapi-typescript) are not shipped; their licences are in `apps/web/node_modules` after
 `npm ci`. The `node:24-alpine` and `golang:1.27.4-alpine` images are only used to build the web app and
 the Go binaries and are not part of the published image.
+
+## Website (`site/`, GitHub Pages)
+
+The website ships the Inter typeface (`@fontsource-variable/inter` 5.3.0, SIL Open Font License 1.1,
+`site/assets/fonts/OFL.txt`, https://github.com/rsms/inter) and inline SVG paths of Lucide icons (`lucide-react`
+1.83.0, ISC with MIT portions from Feather, https://lucide.dev). Their notices are in `site/THIRD_PARTY.txt`, which is published with the site.

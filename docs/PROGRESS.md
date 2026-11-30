@@ -390,6 +390,25 @@ localhost. Branch `feat/easy-install`. Decisions T-65, T-66; contract 0.3.0.
 | low | No test that setup stays closed with only tombstone accounts and a cold cache | Fixed: `TestSetupStaysClosedWithOnlyTombstones`. |
 | info | Setup relied on the default isolation level; fixed temp file name in secretfile; lost setup race hard to notice; shared rate bucket | Fixed: explicit READ COMMITTED; random `O_EXCL` temp name; message tells the operator what to do, log line carries the network; shared bucket recorded in T-65. |
 
+## Session 7 – promotional website on GitHub Pages (2026-11-30)
+Maintainer request: a website on GitHub Pages to promote the app, jellyfin.org as an example. Branch
+`feat/website`. Decision T-67.
+- [x] Design and copy spec `site/SPEC.md` (ui-designer agent); static site `site/` in Hungarian and English
+  (frontend-developer agent): hero, rating scale, features, administration and menu import, apps, install block
+  with the README compose file and a copy button, open source, footer with licence, warranty and allergen notes.
+- [x] Seven real screenshots of the web app (demo dormitory, a lunch imported through the menu API, ratings by
+  seeded test users) and an Open Graph image, taken with headless Edge against the real API binary.
+- [x] Checked in a browser (headless Edge): hu and en at 1440 px and 390 px, dark and light theme, no horizontal
+  scroll at 320 px, copy button copies the compose file, theme toggle, no console errors, no external requests.
+- [x] `scripts/check-site.mjs` (CI job "Website" and before deploying); `.github/workflows/pages.yml`.
+- [x] `legal-auditor` on the site: no critical or high findings. Fixed: privacy wording now describes what the
+  software does (no telemetry, no tracking, no external services) and names GitHub Pages as the site host; neutral
+  AS IS warranty line pointing to licence sections 15–16; full Lucide licence (ISC + Feather MIT) and versions of
+  Inter and Lucide; no time or "trust" promises; no untested Raspberry Pi claim (also in README); GitHub account
+  needed for the Android test builds. Open: trademark notice in the footer once TRADEMARKS.md exists (phase 7).
+- [ ] Maintainer: enable GitHub Pages once (Settings → Pages → Source: GitHub Actions), then the site is published
+  on the next push to `main` that touches `site/` (or run the "Website" workflow by hand).
+
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)
 - [~] Auth: register, login, logout, refresh rotation, reuse detection (session 3); sessions list, password change, account deletion open
