@@ -60,9 +60,7 @@ func (e entry) photo() Photo {
 	return p
 }
 
-const entryColumns = `s.dormitory_id, s.name_key, s.display_name, s.status, s.unsplash_id, s.image_url, s.thumb_url,
-	s.width, s.height, s.color, s.author_name, s.author_username, s.photo_page_url, s.download_location,
-	s.chosen_by, s.failures, s.last_used_at, s.updated_at`
+// Every entry query selects the columns in scanEntry order (written out in full: constant queries only, Semgrep rule).
 
 func scanEntry(row pgx.Row) (entry, error) {
 	var e entry
@@ -74,7 +72,9 @@ func scanEntry(row pgx.Row) (entry, error) {
 
 // lookupQuery returns the dormitory's switch and the entries of the requested names in one query.
 const lookupQuery = `
-	SELECT d.stock_photos_enabled, s.name_key IS NOT NULL, ` + entryColumns + `
+	SELECT d.stock_photos_enabled, s.name_key IS NOT NULL, s.dormitory_id, s.name_key, s.display_name, s.status, s.unsplash_id, s.image_url, s.thumb_url,
+	s.width, s.height, s.color, s.author_name, s.author_username, s.photo_page_url, s.download_location,
+	s.chosen_by, s.failures, s.last_used_at, s.updated_at
 	FROM dormitories d
 	LEFT JOIN stock_photos s ON s.dormitory_id = d.id AND s.name_key = ANY($2)
 	WHERE d.id = $1 AND d.deleted_at IS NULL`
@@ -133,12 +133,16 @@ func insertPending(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key
 	return nil
 }
 
-const getEntryQuery = `SELECT ` + entryColumns + ` FROM stock_photos s WHERE s.dormitory_id = $1 AND s.name_key = $2`
+const getEntryQuery = `SELECT s.dormitory_id, s.name_key, s.display_name, s.status, s.unsplash_id, s.image_url, s.thumb_url,
+	s.width, s.height, s.color, s.author_name, s.author_username, s.photo_page_url, s.download_location,
+	s.chosen_by, s.failures, s.last_used_at, s.updated_at FROM stock_photos s WHERE s.dormitory_id = $1 AND s.name_key = $2`
 
 // getActiveEntryQuery is getEntryQuery for background work: only dormitories that exist and
 // have the feature switched on.
 const getActiveEntryQuery = `
-	SELECT ` + entryColumns + ` FROM stock_photos s JOIN dormitories d ON d.id = s.dormitory_id
+	SELECT s.dormitory_id, s.name_key, s.display_name, s.status, s.unsplash_id, s.image_url, s.thumb_url,
+	s.width, s.height, s.color, s.author_name, s.author_username, s.photo_page_url, s.download_location,
+	s.chosen_by, s.failures, s.last_used_at, s.updated_at FROM stock_photos s JOIN dormitories d ON d.id = s.dormitory_id
 	WHERE s.dormitory_id = $1 AND s.name_key = $2 AND d.deleted_at IS NULL AND d.stock_photos_enabled`
 
 var errNoEntry = errors.New("stockphotos: no entry")
