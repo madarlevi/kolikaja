@@ -3,12 +3,14 @@
 //
 // Meal poster card (DESIGN §4.1): 3:4 photo area, name over a scrim, community average with its
 // count, recommendation share from 3 votes, and the caller's own rating. One link, one focus stop.
-import { Star, ThumbsUp, UtensilsCrossed } from "lucide-react";
+import { Star, ThumbsUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Schemas } from "@/api/client";
 import { formatNumber } from "@/lib/dates";
 import { cn } from "@/lib/cn";
+import { useState } from "react";
+import { MealImage, StockAttribution, usableStockPhoto, type MealImageStatus } from "./MealImage";
 
 type Meal = Schemas["MealSummary"];
 
@@ -44,27 +46,13 @@ export function StatsLine({ stats, compact = false }: { stats: Schemas["MealStat
 
 export function MealCard({ meal, href, compact = false }: { meal: Meal; href: string; compact?: boolean }) {
   const { t } = useTranslation();
-  const photo = meal.cover_photo;
+  const [imageStatus, setImageStatus] = useState<MealImageStatus>("loading");
+  const stock = meal.cover_photo === null ? usableStockPhoto(meal.stock_photo) : null;
   return (
-    <li>
+    <li className="overflow-hidden rounded-card bg-surface">
       <Link to={href} className="group block overflow-hidden rounded-card bg-surface transition-colors duration-150 hover:bg-raised">
         <div className={cn("relative w-full overflow-hidden bg-raised", compact ? "aspect-[4/3]" : "aspect-[3/4]")}>
-          {photo ? (
-            <img
-              src={photo.urls.medium}
-              srcSet={`${photo.urls.thumb} 320w, ${photo.urls.medium} 640w, ${photo.urls.large} 1280w`}
-              sizes="(min-width: 1024px) 20vw, (min-width: 640px) 30vw, 50vw"
-              width={photo.width}
-              height={photo.height}
-              loading="lazy"
-              alt=""
-              className="absolute inset-0 size-full object-cover"
-            />
-          ) : (
-            <div className="absolute inset-0 flex items-center justify-center text-muted" aria-hidden="true">
-              <UtensilsCrossed size={compact ? 28 : 40} />
-            </div>
-          )}
+          <MealImage meal={meal} variant="card" onStatus={setImageStatus} />
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[color-mix(in_srgb,var(--kk-bg)_85%,transparent)] to-transparent p-3 pt-10">
             {meal.category && <span className="mb-1 block text-xs font-medium text-muted">{meal.category.name}</span>}
             <span className={cn("line-clamp-2 font-semibold text-fg", compact ? "text-sm" : "text-base")}>{meal.name}</span>
@@ -79,6 +67,11 @@ export function MealCard({ meal, href, compact = false }: { meal: Meal; href: st
           )}
         </div>
       </Link>
+      {stock && imageStatus === "loaded" && (
+        <div className="px-3 pb-2">
+          <StockAttribution photo={stock} compact />
+        </div>
+      )}
     </li>
   );
 }

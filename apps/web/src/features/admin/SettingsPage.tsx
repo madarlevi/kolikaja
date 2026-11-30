@@ -8,6 +8,7 @@ import { Button, Card, CheckboxField, SelectField, TextAreaField, TextField } fr
 import { Dialog, useSnackbar } from "@/components/ui/overlay";
 import { PageTitle, Section } from "@/components/ui/page";
 import { QueryView, useErrorMessage } from "@/components/ui/states";
+import { useMeta } from "@/features/auth/queries";
 import { useDormitory } from "@/features/dormitories/queries";
 import { writePref } from "@/lib/storage";
 import { isFormLevel, useFieldErrors } from "@/lib/useFieldErrors";
@@ -48,6 +49,7 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
   const update = useUpdateDormitory(d.id);
   const snackbar = useSnackbar();
   const message = useErrorMessage();
+  const stockAvailable = useMeta().data?.stock_photos_available === true;
   const fieldError = useFieldErrors(update.error);
   const [form, setForm] = useState({
     name: d.name,
@@ -60,6 +62,7 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
     timezone: d.timezone,
     comments_enabled: d.settings.comments_enabled,
     photos_enabled: d.settings.photos_enabled,
+    stock_photos_enabled: d.settings.stock_photos_enabled,
     rating_window_days: d.settings.rating_window_days === null ? "" : String(d.settings.rating_window_days),
   });
 
@@ -80,6 +83,7 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
     const settings: Schemas["DormitorySettingsInput"] = {};
     if (form.comments_enabled !== d.settings.comments_enabled) settings.comments_enabled = form.comments_enabled;
     if (form.photos_enabled !== d.settings.photos_enabled) settings.photos_enabled = form.photos_enabled;
+    if (form.stock_photos_enabled !== d.settings.stock_photos_enabled) settings.stock_photos_enabled = form.stock_photos_enabled;
     if (windowDays !== d.settings.rating_window_days) settings.rating_window_days = windowDays;
     if (Object.keys(settings).length > 0) body.settings = settings;
     if (Object.keys(body).length === 0) {
@@ -177,6 +181,14 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
             checked={form.photos_enabled}
             onChange={(e) => setForm({ ...form, photos_enabled: e.target.checked })}
           />
+          {stockAvailable && (
+            <CheckboxField
+              label={t("stockPhoto.setting.label")}
+              hint={t("stockPhoto.setting.hint")}
+              checked={form.stock_photos_enabled}
+              onChange={(e) => setForm({ ...form, stock_photos_enabled: e.target.checked })}
+            />
+          )}
           <p className="text-sm text-muted">{t("admin.settings.customRatingsNote")}</p>
         </Card>
       </Section>

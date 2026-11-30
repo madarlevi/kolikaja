@@ -24,7 +24,7 @@ import (
 
 const envDatabaseURL = "KOLIKAJA_TEST_DATABASE_URL"
 
-const latestVersion = 15
+const latestVersion = 16
 
 func databaseURL(t *testing.T) string {
 	t.Helper()

@@ -441,6 +441,38 @@ the container registry, and the image on Docker Hub. Decision T-68.
   `DOCKERHUB_USERNAME` (variable) and `DOCKERHUB_TOKEN` (secret) in madarlevi/kolikaja. Until the mirror token
   exists, merged changes are pushed to GitLab by hand.
 
+## Session 9 – internet photos for dishes (Unsplash), Round 1 (2026-11-30)
+Maintainer request: dishes without a user photo show a photo from Unsplash, with a corner badge telling user
+photos and internet photos apart. Decisions: server owner key + dormitory switch; web and Android; per-dormitory
+dictionary dish name → photo link, verified before use and re-checked; moderators can change it; user photos
+always win. Round 2 (user uploads, ranking, trial exposure, reports and notifications) follows. Decision T-69;
+contract 0.4.0. Branch `feat/stock-photos`.
+- [x] Contract 0.4.0 (additive): `stock_photo` on meals, `stock_photos_enabled`, `stock_photos_available`,
+  `searchStockPhotos`, `setStockPhoto`, `ServiceUnavailable` response; Redocly valid; matrix 116/116.
+- [x] API: config `UNSPLASH_ACCESS_KEY(_FILE)`, `UNSPLASH_REQUESTS_PER_HOUR` (40), `UNSPLASH_APP_NAME`; migration
+  0016 (dictionary table, dormitory switch); `internal/stockphotos` (host-allowlisted Unsplash client, link check,
+  instance-wide budget, background worker with daily re-checks, download endpoint on choice); meals carry
+  `stock_photo`; CSP allows `images.unsplash.com` only with a key; authz and flow tests with a fake Unsplash.
+- [x] Web: `MealImage` (user photo → internet photo → placeholder, shown only after it loads, corner badge),
+  attribution on the meal page, photo picker in the menu editor, dormitory switch with the privacy note.
+- [x] Docs: DECISIONS T-69 (supersedes "never stock photography"), DESIGN §4.1, ARCHITECTURE §15, README settings,
+  `deploy/env.example`, website privacy paragraph.
+- [x] Local checks (2026-11-30): gofmt, vet, go test, golangci-lint 0, gosec 0, database tests (6 packages incl.
+  `tests/stockphotos`), matrix, Redocly, web lint/typecheck/42 tests/build.
+- [x] Reviews: `security-reviewer` – no critical/high; medium (budget exhaustion and fairness; default-on privacy)
+  and all lows fixed or recorded (own `stock-photos` bucket 20/h, moderators at most half the budget, round-robin
+  worker, dish name must be on the menus, suspended moderators cannot search, disabled/deleted dormitories never
+  searched, transient vs gone errors, 180-day cleanup, URL patterns and DB checks, 4 KiB link checks, worker joined
+  on shutdown; default-on kept by maintainer decision, T-69). `legal-auditor` + Unsplash guidelines read on
+  2026-11-30 – visible linked credit on every card (outside the card link), download endpoint only on a moderator's
+  choice, licence note (ARCHITECTURE §16, THIRD_PARTY_LICENSES), exact data-flow and privacy wording, website card.
+- [x] Real Unsplash end-to-end check (2026-11-30, maintainer's demo key read from a file, never printed; local API +
+  embedded PostgreSQL + headless Edge): 3 of 4 demo dishes got photos automatically within ~95 s (Somlói galuska: no
+  suitable photo, placeholder), all images loaded, 3 badges and 6 credit links on the today page, the moderator
+  picker listed 30 real candidates with credits, choosing one returned `200 chosen` and the meal showed the new
+  photographer; the key does not appear in the server log.
+- [ ] Android (after release v0.4.0, which the Android app pins).
+
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)
 - [~] Auth: register, login, logout, refresh rotation, reuse detection (session 3); sessions list, password change, account deletion open

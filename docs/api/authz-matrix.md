@@ -7,7 +7,7 @@ Generated from `docs/api/openapi.yaml` by `scripts/check-authz-matrix.sh --write
 or the file is out of date. To change a row, change the contract (security, `x-required-role`,
 `x-api-key-scopes`) or the scoping rules in `apps/api/internal/authzmatrix`, then regenerate.
 
-Operations: **114** · dormitory-scoped: **71** · authorization tests implemented: **44** · planned: **61**
+Operations: **116** · dormitory-scoped: **73** · authorization tests implemented: **46** · planned: **61**
 
 Columns
 - **Authentication**: accepted credentials. `+ CSRF` means the `X-CSRF-Token` header is required with the cookie.
@@ -84,6 +84,8 @@ Columns
 | `createMenu` | `POST /dormitories/{dormitoryId}/menus` | session cookie + CSRF; bearer; API key (menus:write) | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_CreateMenu` |
 | `getTodayMenus` | `GET /dormitories/{dormitoryId}/menus/today` | session cookie; bearer; API key (menus:read, menus:write) | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_GetTodayMenus` |
 | `getWeekMenus` | `GET /dormitories/{dormitoryId}/menus/week` | session cookie; bearer; API key (menus:read, menus:write) | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_GetWeekMenus` |
+| `setStockPhoto` | `PUT /dormitories/{dormitoryId}/stock-photos` | session cookie + CSRF; bearer | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_SetStockPhoto` |
+| `searchStockPhotos` | `GET /dormitories/{dormitoryId}/stock-photos/search` | session cookie; bearer | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_SearchStockPhotos` |
 | `importMenus` | `POST /dormitories/{dormitoryId}/menus/import` | session cookie + CSRF; bearer; API key (menus:write) | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_ImportMenus` |
 | `getMenu` | `GET /dormitories/{dormitoryId}/menus/{menuId}` | session cookie; bearer; API key (menus:read, menus:write) | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_GetMenu` |
 | `updateMenu` | `PATCH /dormitories/{dormitoryId}/menus/{menuId}` | session cookie + CSRF; bearer; API key (menus:write) | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_UpdateMenu` |

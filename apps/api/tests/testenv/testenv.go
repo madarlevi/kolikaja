@@ -35,6 +35,8 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/apikeys"
 	"github.com/madarlevi/kolikaja/apps/api/internal/config"
 	httpapi "github.com/madarlevi/kolikaja/apps/api/internal/http"
+	"github.com/madarlevi/kolikaja/apps/api/internal/stockphotos"
+	"github.com/madarlevi/kolikaja/apps/api/internal/stockphotos/stockphotostest"
 	"github.com/madarlevi/kolikaja/apps/api/migrations"
 )
 
@@ -72,6 +74,10 @@ type Env struct {
 	Config  config.Config
 	// Operator is the first administrator created by the first-run setup (empty for SetupFresh).
 	Operator User
+	// Stock and Unsplash are set when the test package enables internet photos by setting
+	// Config.UnsplashAccessKey (any value): the service then talks to the fake Unsplash.
+	Stock    *stockphotos.Service
+	Unsplash *stockphotostest.Fake
 }
 
 // OperatorPassword is the password of Env.Operator (test fixture, not a credential).
@@ -156,12 +162,30 @@ func SetupFresh(cfgOverride func(*config.Config)) (*Env, error) {
 	}
 	clock := &Clock{}
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h, err := httpapi.NewRouter(httpapi.Deps{Config: cfg, Pool: pool, Logger: logger, Now: clock.Now, ServerVersion: "test"})
+	var (
+		stock *stockphotos.Service
+		fake  *stockphotostest.Fake
+	)
+	if cfg.UnsplashAccessKey != "" {
+		fake = stockphotostest.New()
+		cfg.UnsplashAccessKey = stockphotostest.Key
+		if cfg.UnsplashAppName == "" {
+			cfg.UnsplashAppName = "kolikaja"
+		}
+		if cfg.UnsplashRequestsPerHour == 0 {
+			cfg.UnsplashRequestsPerHour = 1000
+		}
+		stock = stockphotos.New(pool, stockphotos.Options{
+			AccessKey: cfg.UnsplashAccessKey, AppName: cfg.UnsplashAppName, RequestsPerHour: cfg.UnsplashRequestsPerHour,
+			HTTPClient: fake.Client(), Now: clock.Now, Logger: logger,
+		})
+	}
+	h, err := httpapi.NewRouter(httpapi.Deps{Config: cfg, Pool: pool, Logger: logger, Now: clock.Now, ServerVersion: "test", StockPhotos: stock})
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
-	return &Env{Pool: pool, Handler: h, Clock: clock, Config: cfg}, nil
+	return &Env{Pool: pool, Handler: h, Clock: clock, Config: cfg, Stock: stock, Unsplash: fake}, nil
 }
 
 // Main is a TestMain helper: it sets up the environment, runs the tests and cleans up.

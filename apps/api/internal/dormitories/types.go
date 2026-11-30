@@ -13,9 +13,11 @@ import (
 
 // Settings is the contract schema DormitorySettings.
 type Settings struct {
-	CommentsEnabled  bool `json:"comments_enabled"`
-	PhotosEnabled    bool `json:"photos_enabled"`
-	RatingWindowDays *int `json:"rating_window_days"`
+	CommentsEnabled bool `json:"comments_enabled"`
+	PhotosEnabled   bool `json:"photos_enabled"`
+	// StockPhotosEnabled shows internet photos for dishes without a user photo (T-69).
+	StockPhotosEnabled bool `json:"stock_photos_enabled"`
+	RatingWindowDays   *int `json:"rating_window_days"`
 }
 
 // SanctionSummary is the contract schema SanctionSummary.
@@ -88,9 +90,10 @@ type MembershipList struct {
 
 // SettingsInput is the contract schema DormitorySettingsInput.
 type SettingsInput struct {
-	CommentsEnabled  *bool `json:"comments_enabled"`
-	PhotosEnabled    *bool `json:"photos_enabled"`
-	RatingWindowDays *int  `json:"rating_window_days"`
+	CommentsEnabled    *bool `json:"comments_enabled"`
+	PhotosEnabled      *bool `json:"photos_enabled"`
+	StockPhotosEnabled *bool `json:"stock_photos_enabled"`
+	RatingWindowDays   *int  `json:"rating_window_days"`
 }
 
 // CreateRequest is the contract schema CreateDormitoryRequest.

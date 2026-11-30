@@ -13,11 +13,11 @@ import (
 )
 
 func TestWebApp(t *testing.T) {
-	if newWebApp("") != nil {
+	if newWebApp("", false) != nil {
 		t.Fatal("empty WEB_DIR must disable the web app")
 	}
 	dir := t.TempDir()
-	if newWebApp(dir) != nil {
+	if newWebApp(dir, false) != nil {
 		t.Fatal("a directory without index.html must disable the web app")
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o750); err != nil {
@@ -28,7 +28,7 @@ func TestWebApp(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	app := newWebApp(dir)
+	app := newWebApp(dir, false)
 	if app == nil {
 		t.Fatal("web app not enabled")
 	}
@@ -59,5 +59,26 @@ func TestWebApp(t *testing.T) {
 	}
 	if r := get("/favicon.svg"); r.Code != 200 {
 		t.Errorf("favicon: %d", r.Code)
+	}
+}
+
+// The CSP allows Unsplash images only when the operator configured an Unsplash key (T-69).
+func TestWebAppCSPUnsplash(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, allow := range []bool{false, true} {
+		app := newWebApp(dir, allow)
+		rec := httptest.NewRecorder()
+		app.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
+		_ = app.Close()
+		csp := rec.Header().Get("Content-Security-Policy")
+		if got := strings.Contains(csp, "img-src 'self' data: blob: https://images.unsplash.com;"); got != allow {
+			t.Errorf("allow=%v: CSP %q", allow, csp)
+		}
+		if !strings.Contains(csp, "connect-src 'self';") || !strings.Contains(csp, "default-src 'self';") {
+			t.Errorf("allow=%v: other directives changed: %q", allow, csp)
+		}
 	}
 }

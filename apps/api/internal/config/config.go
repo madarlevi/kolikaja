@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -58,7 +59,23 @@ type Config struct {
 	MigrateOnStart bool
 	// PublicBaseURLDefault is true when PUBLIC_BASE_URL was not set.
 	PublicBaseURLDefault bool
+	// UnsplashAccessKey enables internet photos for dishes without a user photo (docs/DECISIONS.md
+	// T-69); empty = feature off. Secret: never logged.
+	UnsplashAccessKey string
+	// UnsplashAppName is the application name sent to Unsplash as utm_source in attribution links.
+	UnsplashAppName string
+	// UnsplashRequestsPerHour is the instance-wide budget of Unsplash API requests.
+	UnsplashRequestsPerHour int
 }
+
+// StockPhotosAvailable reports whether internet photos can be offered (an Unsplash key is set).
+func (c *Config) StockPhotosAvailable() bool { return c.UnsplashAccessKey != "" }
+
+// appNamePattern restricts UNSPLASH_APP_NAME to characters that are safe in a query string.
+var appNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+// unsplashKeyPattern accepts Unsplash access keys (URL-safe characters, no whitespace).
+var unsplashKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{20,200}$`)
 
 // DefaultPublicBaseURL is used when PUBLIC_BASE_URL is not set. Web logins from other addresses
 // still work: the Origin check also accepts the request's own Host (docs/DECISIONS.md T-55).
@@ -123,6 +140,15 @@ func Load(getenv Getenv, readFile ReadFile) (*Config, error) {
 	c.WebDir = l.str("WEB_DIR", "")
 	c.DataDir = l.str("DATA_DIR", "/data")
 	c.MigrateOnStart = l.boolean("MIGRATE_ON_START", true)
+	c.UnsplashAccessKey = l.value("UNSPLASH_ACCESS_KEY")
+	if k := c.UnsplashAccessKey; k != "" && !unsplashKeyPattern.MatchString(k) {
+		l.fail("UNSPLASH_ACCESS_KEY does not look like an Unsplash access key")
+	}
+	c.UnsplashAppName = l.str("UNSPLASH_APP_NAME", "kolikaja")
+	if !appNamePattern.MatchString(c.UnsplashAppName) {
+		l.fail("UNSPLASH_APP_NAME must be 1-64 characters of letters, digits, '-' and '_'")
+	}
+	c.UnsplashRequestsPerHour = l.intRange("UNSPLASH_REQUESTS_PER_HOUR", 40, 1, 5000)
 	// Browsers drop Secure cookies on plain-HTTP origins (LAN test servers); default to Secure
 	// exactly when the public address is HTTPS. AUTH_COOKIE_SECURE overrides it.
 	// The scheme is compared case-insensitively, like url.Parse in the validation below.
@@ -201,6 +227,7 @@ func (c *Config) LogValue() slog.Value {
 		slog.Bool("jwt_previous_key", len(c.JWTSecretPrevious) > 0),
 		slog.String("data_dir", c.DataDir),
 		slog.Bool("migrate_on_start", c.MigrateOnStart),
+		slog.Bool("stock_photos", c.StockPhotosAvailable()),
 	)
 }
 

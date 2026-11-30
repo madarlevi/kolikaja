@@ -15,12 +15,16 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/madarlevi/kolikaja/apps/api/internal/config"
 	"github.com/madarlevi/kolikaja/apps/api/tests/testenv"
 )
 
 var env *testenv.Env
 
-func TestMain(m *testing.M) { testenv.Main(m, &env, nil) }
+// Internet photos are on in this package (fake Unsplash), so their operations can be checked.
+func TestMain(m *testing.M) {
+	testenv.Main(m, &env, func(c *config.Config) { c.UnsplashAccessKey = "enabled" })
+}
 
 const v1 = testenv.V1
 

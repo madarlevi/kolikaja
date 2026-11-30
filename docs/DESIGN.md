@@ -65,8 +65,11 @@ comes from the dormitory and must be verified with the food provider; comments w
 - Below the photo: **community average and count** ("★ 4,2 · 37"), the recommendation share when at least
   3 people voted ("👍 82 %" rendered as an icon plus text), and the user's own rating as a small badge
   ("Te: 4") when present.
-- Without a photo: a neutral placeholder in the surface colour with the category icon and the meal name.
-  Never stock photography (no fake data, SPEC §7).
+- Without a user photo: an internet photo from Unsplash when the instance and the dormitory enable it (T-69),
+  always marked with a corner badge "Internetes fotó" and credited ("Fotó: <author> / Unsplash"); user photos are
+  marked "Felhasználói fotó" and always win. Otherwise, or when an image fails to load: a neutral placeholder in
+  the surface colour with the category icon and the meal name. The badge keeps an illustrative photo from being
+  mistaken for the real dish (SPEC §7, no fake data).
 - The whole card is one link to the meal detail (one focus stop). Rating happens in the detail view or in
   the rating sheet opened by the card's secondary "Értékelés" button, because five 44 px targets do not fit
   on a phone-width card.

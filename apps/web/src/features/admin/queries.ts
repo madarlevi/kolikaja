@@ -220,3 +220,24 @@ export function useRevokeApiKey(dormitoryId: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: adminKeys.apiKeys(dormitoryId) }),
   });
 }
+
+// ---- Internet (stock) photos ----
+
+export function useStockPhotoSearch(dormitoryId: string, q: string) {
+  return useQuery({
+    queryKey: ["dormitories", dormitoryId, "stock-photos", "search", q] as const,
+    queryFn: () => unwrap(api.GET("/dormitories/{dormitoryId}/stock-photos/search", { params: { path: { dormitoryId }, query: { q } } })),
+    enabled: q.trim() !== "",
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+}
+
+export function useSetStockPhoto(dormitoryId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas["SetStockPhotoRequest"]) => unwrap(api.PUT("/dormitories/{dormitoryId}/stock-photos", { params: dormPath(dormitoryId), body })),
+    onSuccess: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: menuKeys.menus(dormitoryId) }), qc.invalidateQueries({ queryKey: ["dormitories", dormitoryId, "meals"] })]),
+  });
+}
