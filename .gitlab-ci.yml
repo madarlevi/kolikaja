@@ -195,11 +195,16 @@ docker:
     - bash deploy/scripts/smoke-test.sh "$BASE"
     # Injection payload harness in a Go container on the Docker host (the stack is published there).
     - docker run -d --name gobox --network host -e GOTOOLCHAIN=local "$GO_IMAGE" sleep 3600
-    - docker cp apps/api gobox:/src
-    - docker exec -w /src -e KOLIKAJA_API_URL=http://localhost:8080 -e KOLIKAJA_SECURITY_ALLOW_WRITES=1 -e KOLIKAJA_API_TOKEN="$token" gobox go test -count=1 -run TestInjectionPayloads ./tests/security/
+    # Same layout as the repository: the harness reads docs/api/openapi.yaml from a parent directory.
+    - docker exec gobox mkdir -p /repo/apps /repo/docs
+    - docker cp apps/api gobox:/repo/apps/api
+    - docker cp docs/api gobox:/repo/docs/api
+    - docker exec -w /repo/apps/api -e KOLIKAJA_API_URL=http://localhost:8080 -e KOLIKAJA_SECURITY_ALLOW_WRITES=1 -e KOLIKAJA_API_TOKEN="$token" gobox go test -count=1 -run TestInjectionPayloads ./tests/security/
     # OWASP ZAP baseline on the web root with the reviewed rules (fails on warnings, like GitHub).
     - docker create --name zap --network host ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://localhost:8080/ -c rules.tsv -a
-    - docker cp .zap/rules.tsv zap:/zap/wrk/rules.tsv
+    # /zap/wrk does not exist in the image; copying a directory creates it (zap-baseline reads -c from there).
+    - mkdir -p zapwrk && cp .zap/rules.tsv zapwrk/rules.tsv
+    - docker cp zapwrk zap:/zap/wrk
     - docker start -a zap
     # No 5xx responses and no credentials in the API log.
     - docker compose logs --no-color kolikaja > api.log
