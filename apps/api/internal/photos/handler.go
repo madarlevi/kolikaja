@@ -26,11 +26,14 @@ type Handler struct {
 	svc      *Service
 	logger   *slog.Logger
 	maxBytes int64
+	// slots caps the uploads being received or processed, in all and per user (T-72).
+	slots *uploadSlots
 }
 
-// NewHandler returns the handler; maxBytes is PHOTO_MAX_BYTES.
-func NewHandler(svc *Service, logger *slog.Logger, maxBytes int64) *Handler {
-	return &Handler{svc: svc, logger: logger, maxBytes: maxBytes}
+// NewHandler returns the handler; maxBytes is PHOTO_MAX_BYTES and concurrency
+// PHOTO_UPLOAD_CONCURRENCY (at least 1).
+func NewHandler(svc *Service, logger *slog.Logger, maxBytes int64, concurrency int) *Handler {
+	return &Handler{svc: svc, logger: logger, maxBytes: maxBytes, slots: newUploadSlots(concurrency, perUserUploads)}
 }
 
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
@@ -48,8 +51,15 @@ func ids(r *http.Request, name string) (principal.Principal, uuid.UUID, uuid.UUI
 }
 
 // uploadTimeout bounds reading and processing one upload (slow mobile networks); it replaces
-// the general per-request timeout for this operation.
-const uploadTimeout = 2 * time.Minute
+// the general per-request timeout for this operation. Reading the body has a shorter deadline,
+// so a slow sender cannot hold an upload slot for the whole time (T-72).
+const (
+	uploadTimeout   = 2 * time.Minute
+	bodyReadTimeout = time.Minute
+)
+
+// errBusy: every upload slot is taken; the client retries after a short pause.
+var errBusy = apierror.New(http.StatusTooManyRequests, apierror.RateLimited, "Too many photos are being uploaded right now. Try again in a few seconds.")
 
 // multipartOverhead allows for the part headers and boundaries around the file.
 const multipartOverhead = 64 << 10
@@ -74,9 +84,19 @@ func (h *Handler) Upload(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	deadline := time.Now().Add(uploadTimeout)
+	// Caps on uploads in progress (per user, then in all), taken before the body is read and
+	// given back however the request ends.
+	release, ok := h.slots.acquire(p.UserID)
+	if !ok {
+		w.Header().Set("Retry-After", "10")
+		h.fail(w, r, errBusy)
+		return
+	}
+	defer release()
+	start := time.Now()
+	deadline := start.Add(uploadTimeout)
 	rc := http.NewResponseController(w)
-	_ = rc.SetReadDeadline(deadline) // not supported by every ResponseWriter (tests)
+	_ = rc.SetReadDeadline(start.Add(bodyReadTimeout)) // not supported by every ResponseWriter (tests)
 	_ = rc.SetWriteDeadline(deadline.Add(10 * time.Second))
 	ctx, cancel := context.WithDeadline(context.WithoutCancel(r.Context()), deadline)
 	defer cancel()

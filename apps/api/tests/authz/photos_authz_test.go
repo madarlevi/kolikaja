@@ -140,6 +140,35 @@ func TestAuthz_GetPhotoImage(t *testing.T) {
 	if res := env.Do(t, http.MethodGet, img(f.dormA, "thumb"), f.member2A.Token, nil, testenv.WithHeader("If-None-Match", etag)); res.Status != 304 {
 		t.Errorf("If-None-Match: %d", res.Status)
 	}
+
+	// Hidden photos (T-72): uploaded for real, so a 404 comes from the rule, not a missing file.
+	upload := func(m uuid.UUID) uuid.UUID {
+		res := env.Upload(t, uploader.Token, f.dormA, m, testenv.JPEG(t, 40, 30))
+		if res.Status != 201 {
+			t.Fatalf("upload: %d %s", res.Status, res.Body)
+		}
+		var p struct {
+			ID uuid.UUID `json:"id"`
+		}
+		res.Decode(t, &p)
+		return p.ID
+	}
+	declined, removed := upload(mealA), upload(mealA)
+	draftMeal := pastMeal(t, f.dormA)
+	draft := upload(draftMeal)
+	env.Exec(t, `UPDATE meal_photos SET review_state = 'declined', decided_at = now() WHERE id = $1`, declined)
+	env.Exec(t, `UPDATE meal_photos SET status = 'removed', deleted_at = now(), deleted_by = $2, deletion_reason = 'author' WHERE id = $1`, removed, uploader.ID)
+	env.Exec(t, `UPDATE menus SET status = 'draft', published_at = NULL WHERE id = (SELECT menu_id FROM meals WHERE id = $1)`, draftMeal)
+	of := func(id uuid.UUID) string { return photoPath(f.dormA, id) + "/images/thumb" }
+	krun(t,
+		kcheck{name: "other member, declined photo", user: &f.member2A, method: http.MethodGet, path: of(declined), want: 404},
+		kcheck{name: "uploader, declined photo", user: &uploader, method: http.MethodGet, path: of(declined), want: 200},
+		kcheck{name: "moderator, declined photo", user: &f.moderatorA, method: http.MethodGet, path: of(declined), want: 200},
+		kcheck{name: "other member, removed photo", user: &f.member2A, method: http.MethodGet, path: of(removed), want: 404},
+		kcheck{name: "uploader, removed photo", user: &uploader, method: http.MethodGet, path: of(removed), want: 404},
+		kcheck{name: "member, photo of a draft menu", user: &f.member2A, method: http.MethodGet, path: of(draft), want: 404},
+		kcheck{name: "moderator, photo of a draft menu", user: &f.moderatorA, method: http.MethodGet, path: of(draft), want: 200},
+	)
 }
 
 func TestAuthz_ListMealPhotos(t *testing.T) {
@@ -252,6 +281,28 @@ func TestAuthz_DeletePhoto(t *testing.T) {
 	}
 	if n := env.Count(t, `SELECT count(*) FROM meal_photos WHERE id = $1 AND status = 'ready'`, b); n != 1 {
 		t.Error("B's photo changed")
+	}
+
+	// Rank (T-72): moderators remove photos only of members ranked below them; the uploader's
+	// latest role counts, so a moderator who left is still a moderator.
+	m := newTeam(t)
+	mod2, formerMod := env.NewUser(t), env.NewUser(t)
+	env.AddMember(t, m.dorm, mod2, "moderator")
+	env.AddMember(t, m.dorm, formerMod, "moderator")
+	mealM := pastMeal(t, m.dorm)
+	ofMod := env.InsertPhoto(t, m.dorm, mealM, mod2, "approved", now)
+	ofAdmin := env.InsertPhoto(t, m.dorm, mealM, m.admin, "approved", now)
+	ofFormer := env.InsertPhoto(t, m.dorm, mealM, formerMod, "approved", now)
+	ofMod2 := env.InsertPhoto(t, m.dorm, mealM, mod2, "approved", now)
+	env.Exec(t, `UPDATE dormitory_members SET left_at = now(), leave_reason = 'left' WHERE dormitory_id = $1 AND user_id = $2`, m.dorm, formerMod.ID)
+	run(t,
+		check{name: "moderator on a moderator's photo", user: &m.moderator, method: http.MethodDelete, path: photoPath(m.dorm, ofMod), want: 403},
+		check{name: "moderator on the administrator's photo", user: &m.moderator, method: http.MethodDelete, path: photoPath(m.dorm, ofAdmin), want: 403},
+		check{name: "moderator on a former moderator's photo", user: &m.moderator, method: http.MethodDelete, path: photoPath(m.dorm, ofFormer), want: 403},
+		check{name: "administrator on a moderator's photo", user: &m.admin, method: http.MethodDelete, path: photoPath(m.dorm, ofMod2), want: 204},
+	)
+	if n := env.Count(t, `SELECT count(*) FROM meal_photos WHERE id = ANY($1) AND status = 'ready'`, []uuid.UUID{ofMod, ofAdmin, ofFormer}); n != 3 {
+		t.Errorf("%d of the protected photos are still there, want 3", n)
 	}
 }
 

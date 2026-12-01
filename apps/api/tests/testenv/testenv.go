@@ -149,23 +149,25 @@ func SetupFresh(cfgOverride func(*config.Config)) (*Env, error) {
 		return nil, err
 	}
 	cfg := config.Config{
-		Env:                  "development",
-		HTTPAddr:             ":0",
-		PublicBaseURL:        "http://kolikaja.test",
-		DatabaseURL:          dsn,
-		DBMaxConns:           10,
-		DBStatementTimeout:   5 * time.Second,
-		JWTSecret:            []byte(hex.EncodeToString(secret)),
-		AccessTokenTTL:       10 * time.Minute,
-		RefreshTokenTTL:      720 * time.Hour,
-		SessionMaxAge:        2160 * time.Hour,
-		DormitoryCreation:    "global_admins",
-		InstanceName:         "KoliKaja test",
-		SourceCodeURL:        "https://github.com/madarlevi/kolikaja",
-		LogLevel:             slog.LevelError,
-		Argon2MaxConcurrency: 8,
-		PhotoMaxBytes:        10 << 20,
-		DataDir:              dataDir,
+		Env:                    "development",
+		HTTPAddr:               ":0",
+		PublicBaseURL:          "http://kolikaja.test",
+		DatabaseURL:            dsn,
+		DBMaxConns:             10,
+		DBStatementTimeout:     5 * time.Second,
+		JWTSecret:              []byte(hex.EncodeToString(secret)),
+		AccessTokenTTL:         10 * time.Minute,
+		RefreshTokenTTL:        720 * time.Hour,
+		SessionMaxAge:          2160 * time.Hour,
+		DormitoryCreation:      "global_admins",
+		InstanceName:           "KoliKaja test",
+		SourceCodeURL:          "https://github.com/madarlevi/kolikaja",
+		LogLevel:               slog.LevelError,
+		Argon2MaxConcurrency:   8,
+		PhotoMaxBytes:          10 << 20,
+		PhotoDecodeMemory:      256 << 20,
+		PhotoUploadConcurrency: 4,
+		DataDir:                dataDir,
 	}
 	if cfgOverride != nil {
 		cfgOverride(&cfg)
@@ -327,6 +329,8 @@ func (e *Env) Do(t *testing.T, method, path, token string, body any, opts ...Req
 		switch b := body.(type) {
 		case string:
 			rd = strings.NewReader(b)
+		case io.Reader:
+			rd = b
 		default:
 			raw, err := json.Marshal(b)
 			if err != nil {

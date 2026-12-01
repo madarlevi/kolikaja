@@ -131,7 +131,7 @@ func TestSniff(t *testing.T) {
 }
 
 func TestProcessSizesAndFormats(t *testing.T) {
-	p := NewProcessor()
+	p := NewProcessor(0)
 	ctx := context.Background()
 	out, err := p.Process(ctx, encodePNG(t, testImage(3000, 1000)), TypePNG)
 	if err != nil {
@@ -172,7 +172,7 @@ func TestProcessOrientsAndStripsMetadata(t *testing.T) {
 	if exifOrientation(in) != 6 {
 		t.Fatalf("orientation = %d", exifOrientation(in))
 	}
-	out, err := NewProcessor().Process(context.Background(), in, TypeJPEG)
+	out, err := NewProcessor(0).Process(context.Background(), in, TypeJPEG)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +213,7 @@ func TestOrientAllValues(t *testing.T) {
 }
 
 func TestProcessRejects(t *testing.T) {
-	p := NewProcessor()
+	p := NewProcessor(0)
 	ctx := context.Background()
 	cases := []struct {
 		name string

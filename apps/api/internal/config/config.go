@@ -47,6 +47,10 @@ type Config struct {
 	LogLevel             slog.Level
 	Argon2MaxConcurrency int
 	PhotoMaxBytes        int64
+	// PhotoDecodeMemory is the memory budget of concurrent photo decodes in bytes (T-72).
+	PhotoDecodeMemory int64
+	// PhotoUploadConcurrency caps uploads that are being received or processed at once.
+	PhotoUploadConcurrency int
 	// WebDir holds the built web app served on the same port ("" = API only).
 	WebDir string
 	// CookieSecure sets Secure and the __Host-/__Secure- prefixes on web cookies.
@@ -130,6 +134,8 @@ func Load(getenv Getenv, readFile ReadFile) (*Config, error) {
 		Argon2MaxConcurrency: l.intRange("ARGON2_MAX_CONCURRENCY", 4, 1, 64),
 		PhotoMaxBytes:        int64(l.intRange("PHOTO_MAX_BYTES", 10<<20, 1<<20, 25<<20)),
 	}
+	c.PhotoDecodeMemory = int64(l.intRange("PHOTO_DECODE_MEMORY_MB", 256, 64, 2048)) << 20
+	c.PhotoUploadConcurrency = l.intRange("PHOTO_UPLOAD_CONCURRENCY", 4, 1, 64)
 	c.PublicBaseURLDefault = strings.TrimSpace(l.getenv("PUBLIC_BASE_URL")) == ""
 	c.DatabaseURL = l.databaseURL()
 	// Optional: without it the API loads or creates DataDir/jwt_secret (cmd/api).

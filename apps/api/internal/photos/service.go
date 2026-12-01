@@ -39,9 +39,9 @@ type Service struct {
 }
 
 // NewService returns the service. store may be nil when the data directory is unusable; uploads
-// and images then answer 503.
-func NewService(pool *pgxpool.Pool, store *Store, now func() time.Time, logger *slog.Logger) *Service {
-	return &Service{pool: pool, store: store, proc: NewProcessor(), now: now, logger: logger}
+// and images then answer 503. decodeMemory is the decode budget in bytes (0: the default).
+func NewService(pool *pgxpool.Pool, store *Store, now func() time.Time, logger *slog.Logger, decodeMemory int64) *Service {
+	return &Service{pool: pool, store: store, proc: NewProcessor(decodeMemory), now: now, logger: logger}
 }
 
 var (
@@ -312,11 +312,35 @@ func (s *Service) Delete(ctx context.Context, p principal.Principal, dormitoryID
 
 // RemoveAsModerator removes a ready photo inside the caller's transaction: the uploader is
 // notified and the removal counts as a bad photo for the streak. It reports whether a photo was
-// removed. The caller writes the audit entry and calls Discard after the commit.
+// removed. The caller (by) must be a moderator ranked above the uploader's latest role (T-72);
+// both memberships are locked. The caller writes the audit entry and calls Discard after the
+// commit.
 func (s *Service) RemoveAsModerator(ctx context.Context, tx pgx.Tx, dormitoryID, photoID, by uuid.UUID, now time.Time) (bool, error) {
-	var uploader, mealID uuid.UUID
+	callerRole, err := authz.LockedRole(ctx, tx, dormitoryID, by)
+	if err != nil {
+		return false, err
+	}
+	if !authz.AtLeast(callerRole, authz.RoleModerator) {
+		return false, apierror.Forbiddenf("Only moderators can remove photos of other members.")
+	}
+	var uploader uuid.UUID
+	err = tx.QueryRow(ctx, lockReadyPhotoQuery, photoID, dormitoryID).Scan(&uploader)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("photos: lock photo: %w", err)
+	}
+	uploaderRole, err := authz.LastRole(ctx, tx, dormitoryID, uploader)
+	if err != nil {
+		return false, err
+	}
+	if uploader == by || authz.Rank(uploaderRole) >= authz.Rank(callerRole) {
+		return false, apierror.Forbiddenf("You can only remove photos of members with a lower role than yours.")
+	}
+	var mealID uuid.UUID
 	var mealName string
-	err := tx.QueryRow(ctx, moderatorRemoveQuery, photoID, dormitoryID, now, by).Scan(&uploader, &mealID, &mealName)
+	err = tx.QueryRow(ctx, moderatorRemoveQuery, photoID, dormitoryID, now, by).Scan(&uploader, &mealID, &mealName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
@@ -463,6 +487,11 @@ func (s *Service) applyStreak(ctx context.Context, tx pgx.Tx, dormitoryID, userI
 	}
 	if bad < badStreak {
 		return nil
+	}
+	// Dormitory administrators (by their latest role, as in the other rank rules) are not
+	// blocked automatically: nobody in the dormitory ranks above them to lift the block (T-72).
+	if role, err := authz.LastRole(ctx, tx, dormitoryID, userID); err != nil || role == authz.RoleAdmin {
+		return err
 	}
 	if blocked, err := uploadBlocked(ctx, tx, dormitoryID, userID, now); err != nil || blocked {
 		return err

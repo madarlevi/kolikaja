@@ -88,8 +88,8 @@ func NewRouter(d Deps) (http.Handler, error) {
 		d.Logger.Warn("photo storage unavailable; uploads are disabled", "error", err)
 		photoStore = nil
 	}
-	photoSvc := photos.NewService(d.Pool, photoStore, d.Now, d.Logger)
-	photoH := photos.NewHandler(photoSvc, d.Logger, cfg.PhotoMaxBytes)
+	photoSvc := photos.NewService(d.Pool, photoStore, d.Now, d.Logger, cfg.PhotoDecodeMemory)
+	photoH := photos.NewHandler(photoSvc, d.Logger, cfg.PhotoMaxBytes, cfg.PhotoUploadConcurrency)
 	modH := moderation.NewHandler(moderation.NewService(d.Pool, photoSvc, stock, d.Now), d.Logger)
 	notifH := notifications.NewHandler(notifications.NewService(d.Pool, d.Now), d.Logger)
 	keySvc := apikeys.NewService(d.Pool, d.Now, d.Logger)

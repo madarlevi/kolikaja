@@ -185,7 +185,15 @@ const listSanctionsQuery = `
 	JOIN users u ON u.id = s.user_id
 	LEFT JOIN users cu ON cu.id = s.created_by
 	LEFT JOIN users ru ON ru.id = s.revoked_by
+	LEFT JOIN LATERAL (
+		SELECT dm.role FROM dormitory_members dm
+		WHERE dm.dormitory_id = s.dormitory_id AND dm.user_id = s.user_id
+		ORDER BY dm.joined_at DESC LIMIT 1) lm ON true
 	WHERE s.dormitory_id = $1 AND ($2::uuid IS NULL OR s.user_id = $2)
+	  -- Like the report queue (T-72): only sanctions of users ranked below the caller ($9), never
+	  -- the caller's own ($8). The latest membership counts, so a banned moderator stays a moderator.
+	  AND s.user_id <> $8
+	  AND (CASE lm.role WHEN 'admin' THEN 3 WHEN 'moderator' THEN 2 ELSE 1 END) < $9
 	  AND (NOT $3 OR (s.revoked_at IS NULL AND s.starts_at <= $6 AND (s.ends_at IS NULL OR s.ends_at > $6)))
 	  AND ($4::timestamptz IS NULL OR (s.created_at, s.id) < ($4, $5))
 	ORDER BY s.created_at DESC, s.id DESC
@@ -243,7 +251,7 @@ const dropDormitoryNotificationsQuery = `DELETE FROM notifications WHERE user_id
 const dormitoryNameQuery = `SELECT name FROM dormitories WHERE id = $1`
 
 const lockSanctionQuery = `
-	SELECT user_id, kind, revoked_at IS NOT NULL FROM user_sanctions WHERE id = $1 AND dormitory_id = $2 FOR UPDATE`
+	SELECT user_id, kind, revoked_at IS NOT NULL, created_by FROM user_sanctions WHERE id = $1 AND dormitory_id = $2 FOR UPDATE`
 
 const revokeSanctionQuery = `
 	UPDATE user_sanctions SET revoked_at = $3, revoked_by = $4, revoke_reason = $5

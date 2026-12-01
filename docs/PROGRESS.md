@@ -485,7 +485,14 @@ contract 0.4.0. Branch `feat/stock-photos`.
   queue and upload blocks in the admin area. Local: lint 0 warnings, typecheck, 72 tests, build.
 - [ ] Not built: global-admin endpoints for escalated reports and instance-wide sanctions; avatars; deleting one's
   own photo in the web UI; photo reads still work when a dormitory turns photos off (only uploads are refused).
-- [ ] CI run URL, security review and legal audit: see below once recorded.
+- [x] Security review (D-10): first pass 2 high, 1 medium, 3 low; all fixed (T-72: decode memory estimate and
+  budget, row-wise resampling, rank checks for photo removal and sanctions, upload slots globally and per user).
+  Re-review: no high or critical; its 3 medium and 3 low findings fixed in a second pass. Accepted leftovers in T-72.
+- [x] Legal audit: stale MinIO text and two licence rows fixed; COPYRIGHT, PRIVACY, TRADEMARKS, DISCLAIMER,
+  CONTRIBUTING and CODE_OF_CONDUCT remain open phase-7 items (unchanged by this branch).
+- [x] Local: gofmt, vet, unit and DB tests (embedded PostgreSQL 17), golangci-lint, gosec, govulncheck, Redocly,
+  authorization matrix 117/117; web lint, typecheck, 72 tests, build.
+- [ ] CI run URL: recorded after the pull request is green.
 
 ## Session 10 – install options, optional .env, GitLab Pages (2026-12-01)
 - [x] `docker-compose.yml` reads an optional `.env` (T-70); README install options (GitHub, Docker Hub, GitLab;

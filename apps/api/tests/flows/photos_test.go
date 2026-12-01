@@ -6,9 +6,12 @@ package flows
 import (
 	"bytes"
 	"encoding/binary"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -218,6 +221,115 @@ func TestPhotoTrustedUploaderExposure(t *testing.T) {
 		}
 	}
 	t.Logf("%d of %d voters see the trusted uploader's new photo", seen, len(c.voters))
+}
+
+// TestPhotoConcurrentDecidingVotes: several members cast the deciding vote at the same time;
+// the photo is decided exactly once and the uploader gets exactly one notification (T-72).
+func TestPhotoConcurrentDecidingVotes(t *testing.T) {
+	c := newClub(t)
+	p := c.upload(t, c.uploader, testenv.JPEG(t, 320, 240))
+	if s := c.vote(t, p.ID, 3, 1); s != "trial" {
+		t.Fatalf("after 4 votes: %s", s)
+	}
+	var wg sync.WaitGroup
+	statuses := make([]int, 6)
+	for i := range statuses {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			res := env.Do(t, http.MethodPut, c.path("/photos/"+p.ID.String()+"/my-vote"), c.voters[4+i].Token, map[string]any{"value": "like"})
+			statuses[i] = res.Status
+		}(i)
+	}
+	wg.Wait()
+	for i, s := range statuses {
+		if s != 200 {
+			t.Errorf("vote %d: %d", i, s)
+		}
+	}
+	if n := env.Count(t, `SELECT count(*) FROM meal_photos WHERE id = $1 AND review_state = 'approved' AND decided_at IS NOT NULL`, p.ID); n != 1 {
+		t.Error("photo not approved")
+	}
+	if n := notifications(t, c.uploader, "photo.approved") + notifications(t, c.uploader, "photo.declined"); n != 1 {
+		t.Errorf("%d decision notifications, want 1", n)
+	}
+	if n := env.Count(t, `SELECT likes + dislikes FROM meal_photos WHERE id = $1`, p.ID); n != 10 {
+		t.Errorf("%d votes counted, want 10", n)
+	}
+}
+
+// TestPhotoBadStreakSparesAdministrators: nobody in the dormitory could lift an automatic block of
+// an administrator, so administrators are not blocked automatically (T-72).
+func TestPhotoBadStreakSparesAdministrators(t *testing.T) {
+	c := newClub(t)
+	now := env.Clock.Now()
+	for i := 0; i < 3; i++ {
+		id := env.InsertPhoto(t, c.dorm, c.meal, c.admin, "trial", now.Add(time.Duration(i)*time.Minute))
+		if s := c.vote(t, id, 0, 5); s != "declined" {
+			t.Fatalf("state %s", s)
+		}
+	}
+	if n := env.Count(t, `SELECT count(*) FROM user_sanctions WHERE user_id = $1`, c.admin.ID); n != 0 {
+		t.Error("administrator blocked automatically")
+	}
+	c.upload(t, c.admin, testenv.JPEG(t, 64, 64))
+}
+
+// slowUpload starts an upload whose body stops after the part header, so that it holds an upload
+// slot. It returns once the handler has read the header; finish breaks the body off and returns
+// the response.
+func (c club) slowUpload(t *testing.T, u testenv.User) (finish func() testenv.Response) {
+	t.Helper()
+	pr, pw := io.Pipe()
+	mw := multipart.NewWriter(pw)
+	done := make(chan testenv.Response, 1)
+	go func() {
+		done <- env.Do(t, http.MethodPost, c.path("/meals/"+c.meal.String()+"/photos"), u.Token, pr,
+			testenv.WithHeader("Content-Type", mw.FormDataContentType()))
+	}()
+	// The pipe returns from this write only when the handler has read the part header.
+	if _, err := mw.CreateFormFile("file", "photo.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	return func() testenv.Response {
+		_ = pw.CloseWithError(io.ErrUnexpectedEOF)
+		return <-done
+	}
+}
+
+// TestPhotoUploadSlots: at most two uploads per user and PHOTO_UPLOAD_CONCURRENCY (4 in tests) in
+// all are received at once; more get 429 with Retry-After, and every way an upload ends gives its
+// slot back (T-72).
+func TestPhotoUploadSlots(t *testing.T) {
+	c := newClub(t)
+	img := testenv.JPEG(t, 64, 64)
+	busy := func(u testenv.User, what string) {
+		t.Helper()
+		res := env.Upload(t, u.Token, c.dorm, c.meal, img)
+		if res.Status != 429 || res.ErrorCode() != "rate_limited" || res.Header.Get("Retry-After") != "10" {
+			t.Errorf("%s: %d %s %q", what, res.Status, res.ErrorCode(), res.Header.Get("Retry-After"))
+		}
+	}
+	f1, f2 := c.slowUpload(t, c.voters[0]), c.slowUpload(t, c.voters[0])
+	busy(c.voters[0], "third upload of one user")
+	f3, f4 := c.slowUpload(t, c.voters[1]), c.slowUpload(t, c.voters[2])
+	busy(c.voters[3], "fifth upload in all")
+	for i, f := range []func() testenv.Response{f1, f2, f3, f4} {
+		if res := f(); res.Status != 400 {
+			t.Errorf("broken-off upload %d: %d %s", i, res.Status, res.Body)
+		}
+	}
+	// A too large file, a malformed body and an unreadable image each give the slot back: with two
+	// slots per user, a leak would refuse the third round.
+	u := c.voters[4]
+	body, ct := testenv.Multipart(t, "file", img)
+	for i := 0; i < 3; i++ {
+		expect(t, env.Upload(t, u.Token, c.dorm, c.meal, make([]byte, 10<<20+1)), 413, "payload_too_large")
+		expect(t, env.Do(t, http.MethodPost, c.path("/meals/"+c.meal.String()+"/photos"), u.Token, body[:len(body)/2], ct), 400, "")
+		expect(t, env.Upload(t, u.Token, c.dorm, c.meal, img[:100]), 422, "image_rejected")
+	}
+	c.upload(t, u, img)
+	c.upload(t, c.voters[0], img)
 }
 
 func TestPhotoBadStreakBlocksUploads(t *testing.T) {

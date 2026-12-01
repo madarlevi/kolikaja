@@ -22,14 +22,15 @@ import (
 
 // ListSanctions lists the dormitory's sanctions, newest first (moderators and above).
 func (s *Service) ListSanctions(ctx context.Context, p principal.Principal, dormitoryID uuid.UUID, activeOnly bool, userID *uuid.UUID, rawCursor string, limit int) (SanctionPage, error) {
-	if _, err := s.moderator(ctx, p, dormitoryID, false); err != nil {
+	rank, err := s.moderator(ctx, p, dormitoryID, false)
+	if err != nil {
 		return SanctionPage{}, err
 	}
 	at, after, err := parseCursor(rawCursor)
 	if err != nil {
 		return SanctionPage{}, err
 	}
-	rows, err := s.pool.Query(ctx, listSanctionsQuery, dormitoryID, userID, activeOnly, at, after, s.now().UTC(), limit+1)
+	rows, err := s.pool.Query(ctx, listSanctionsQuery, dormitoryID, userID, activeOnly, at, after, s.now().UTC(), limit+1, p.UserID, rank)
 	if err != nil {
 		return SanctionPage{}, fmt.Errorf("moderation: sanctions: %w", err)
 	}
@@ -188,7 +189,9 @@ func (s *Service) insertSanction(ctx context.Context, tx pgx.Tx, p principal.Pri
 	return id, audit.Write(ctx, tx, e)
 }
 
-// RevokeSanction lifts a sanction of the dormitory (also an automatic photo upload block).
+// RevokeSanction lifts a sanction of the dormitory (also an automatic photo upload block). The
+// target's latest role (as for creating a sanction) must rank below the caller, and a manual
+// sanction can only be lifted by someone ranked at least as high as its creator is now (T-72).
 func (s *Service) RevokeSanction(ctx context.Context, p principal.Principal, dormitoryID, sanctionID uuid.UUID, req RevokeSanctionRequest) (Sanction, error) {
 	rank, err := s.moderator(ctx, p, dormitoryID, true)
 	if err != nil {
@@ -208,7 +211,8 @@ func (s *Service) RevokeSanction(ctx context.Context, p principal.Principal, dor
 		var userID uuid.UUID
 		var kind string
 		var revoked bool
-		err := tx.QueryRow(ctx, lockSanctionQuery, sanctionID, dormitoryID).Scan(&userID, &kind, &revoked)
+		var creator *uuid.UUID
+		err := tx.QueryRow(ctx, lockSanctionQuery, sanctionID, dormitoryID).Scan(&userID, &kind, &revoked, &creator)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return apierror.ErrNotFound
 		}
@@ -218,12 +222,21 @@ func (s *Service) RevokeSanction(ctx context.Context, p principal.Principal, dor
 		if userID == p.UserID {
 			return apierror.Forbiddenf("You cannot lift your own sanction.")
 		}
-		targetRank, err := roleRank(ctx, tx, dormitoryID, userID)
+		targetRole, err := authz.LastRole(ctx, tx, dormitoryID, userID)
 		if err != nil {
 			return err
 		}
-		if targetRank >= rank {
+		if max(authz.Rank(targetRole), 1) >= rank {
 			return apierror.Forbiddenf("You can only lift sanctions of members with a lower role than yours.")
+		}
+		if creator != nil && *creator != p.UserID {
+			creatorRank, err := roleRank(ctx, tx, dormitoryID, *creator)
+			if err != nil {
+				return err
+			}
+			if creatorRank > rank {
+				return apierror.Forbiddenf("Only someone with at least the role of the moderator who set it can lift this sanction.")
+			}
 		}
 		if revoked {
 			return apierror.ConflictCode(apierror.Conflict, "This sanction is already lifted.")

@@ -200,6 +200,10 @@ const authorDeleteQuery = `
 	UPDATE meal_photos SET status = 'removed', deleted_at = $3, deleted_by = $4, deletion_reason = 'author'
 	WHERE id = $1 AND dormitory_id = $2 AND status = 'ready'`
 
+// lockReadyPhotoQuery locks a ready photo and returns its uploader.
+const lockReadyPhotoQuery = `
+	SELECT user_id FROM meal_photos WHERE id = $1 AND dormitory_id = $2 AND status = 'ready' FOR UPDATE`
+
 const moderatorRemoveQuery = `
 	UPDATE meal_photos p SET status = 'removed', deleted_at = $3, deleted_by = $4, deletion_reason = 'moderator'
 	FROM meals m

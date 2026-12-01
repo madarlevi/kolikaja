@@ -223,6 +223,29 @@ func TestAuthz_ResolveReport(t *testing.T) {
 	if n := env.Count(t, `SELECT count(*) FROM reports WHERE id = $1 AND status = 'open'`, foreign); n != 1 {
 		t.Error("report of another dormitory changed")
 	}
+
+	// Rank on the resolve path (T-72). A report about the administrator's photo is escalated and
+	// hidden from moderators; a former moderator's photo is visible (they are no longer an active
+	// member) but removing it needs a role above their latest one.
+	n := newModTeam(t)
+	formerMod := env.NewUser(t)
+	env.AddMember(t, n.dorm, formerMod, "moderator")
+	ofAdmin := env.InsertPhoto(t, n.dorm, n.meal, n.admin, "approved", env.Clock.Now())
+	ofFormer := env.InsertPhoto(t, n.dorm, n.meal, formerMod, "approved", env.Clock.Now())
+	env.Exec(t, `UPDATE dormitory_members SET left_at = now(), leave_reason = 'left' WHERE dormitory_id = $1 AND user_id = $2`, n.dorm, formerMod.ID)
+	aboutAdmin := report(t, n.member, n.dorm, "photo", ofAdmin)
+	aboutFormer := report(t, n.member, n.dorm, "photo", ofFormer)
+	run(t,
+		check{name: "moderator removes the administrator's photo", user: &n.mod, method: http.MethodPost, path: resolve(n.dorm, aboutAdmin), body: removed, want: 404},
+		check{name: "moderator removes a former moderator's photo", user: &n.mod, method: http.MethodPost, path: resolve(n.dorm, aboutFormer), body: removed, want: 403},
+		check{name: "administrator removes a former moderator's photo", user: &n.admin, method: http.MethodPost, path: resolve(n.dorm, aboutFormer), body: removed, want: 200},
+	)
+	if c := env.Count(t, `SELECT count(*) FROM meal_photos WHERE id = $1 AND status = 'ready'`, ofAdmin); c != 1 {
+		t.Error("administrator's photo removed by a moderator")
+	}
+	if c := env.Count(t, `SELECT count(*) FROM meal_photos WHERE id = $1 AND deleted_by = $2`, ofFormer, n.admin.ID); c != 1 {
+		t.Error("former moderator's photo not removed by the administrator")
+	}
 }
 
 func TestAuthz_EscalateReport(t *testing.T) {
@@ -230,12 +253,14 @@ func TestAuthz_EscalateReport(t *testing.T) {
 	m := newModTeam(t)
 	r := report(t, m.member, m.dorm, "user", m.member2.ID)
 	aboutMod := report(t, m.member, m.dorm, "user", m.mod.ID)
+	aboutMod2 := report(t, m.member, m.dorm, "user", m.mod2.ID)
 	esc := func(id uuid.UUID) string { return dorm(m.dorm) + "/reports/" + id.String() + "/escalate" }
 	run(t,
 		check{name: "anonymous", method: http.MethodPost, path: esc(r), body: map[string]any{}, want: 401},
 		check{name: "member of another dormitory", user: &f.outsider, method: http.MethodPost, path: esc(r), body: map[string]any{}, want: 404},
 		check{name: "member", user: &m.member, method: http.MethodPost, path: esc(r), body: map[string]any{}, want: 403},
 		check{name: "report about the caller", user: &m.mod, method: http.MethodPost, path: esc(aboutMod), body: map[string]any{}, want: 404},
+		check{name: "report about an equal role", user: &m.mod, method: http.MethodPost, path: esc(aboutMod2), body: map[string]any{}, want: 404},
 		check{name: "moderator", user: &m.mod, method: http.MethodPost, path: esc(r), body: map[string]any{"note": "Kérem a globális adminokat."}, want: 200},
 		check{name: "again", user: &m.mod, method: http.MethodPost, path: esc(r), body: map[string]any{}, want: 409},
 	)
@@ -265,6 +290,37 @@ func TestAuthz_ListSanctions(t *testing.T) {
 	}
 	if !strings.Contains(string(res[7].Body), `"data":[]`) {
 		t.Errorf("filtered: %s", res[7].Body)
+	}
+
+	// Rank (T-72): a moderator does not see sanctions of equal or higher roles, nor their own;
+	// the administrator sees the moderators' sanctions.
+	env.Sanction(t, m.mod2, &m.dorm, "photo_upload_block", m.admin)
+	env.Sanction(t, m.mod, &m.dorm, "photo_upload_block", m.admin)
+	mod := env.Do(t, http.MethodGet, sanctionPath(m.dorm), m.mod.Token, nil)
+	admin := env.Do(t, http.MethodGet, sanctionPath(m.dorm), m.admin.Token, nil)
+	if mod.Status != 200 || admin.Status != 200 {
+		t.Fatalf("list: %d / %d", mod.Status, admin.Status)
+	}
+	subjects := func(r testenv.Response) map[uuid.UUID]bool {
+		var page struct {
+			Data []struct {
+				User struct {
+					ID uuid.UUID `json:"id"`
+				} `json:"user"`
+			} `json:"data"`
+		}
+		r.Decode(t, &page)
+		out := map[uuid.UUID]bool{}
+		for _, s := range page.Data {
+			out[s.User.ID] = true
+		}
+		return out
+	}
+	if seen := subjects(mod); seen[m.mod2.ID] || seen[m.mod.ID] || !seen[m.member.ID] {
+		t.Errorf("moderator sees: %s", mod.Body)
+	}
+	if seen := subjects(admin); !seen[m.mod2.ID] || !seen[m.mod.ID] || !seen[m.member.ID] {
+		t.Errorf("administrator sees: %s", admin.Body)
 	}
 }
 
@@ -350,4 +406,26 @@ func TestAuthz_RevokeSanction(t *testing.T) {
 	if n := env.Count(t, `SELECT count(*) FROM user_sanctions WHERE id = $1 AND revoked_at IS NULL`, foreign); n != 1 {
 		t.Error("sanction of another dormitory revoked")
 	}
+
+	// Rank (T-72): the target's latest role counts (a banned moderator is still a moderator), and
+	// a manual sanction needs at least its creator's rank.
+	n := newModTeam(t)
+	bannedMod := env.NewUser(t)
+	env.AddMember(t, n.dorm, bannedMod, "moderator")
+	ban := uuid.Must(uuid.NewV7())
+	env.Exec(t, `INSERT INTO user_sanctions (id, user_id, dormitory_id, kind, reason, created_by) VALUES ($1, $2, $3, 'ban', 'x', $4)`,
+		ban, bannedMod.ID, n.dorm, n.admin.ID)
+	env.Exec(t, `UPDATE dormitory_members SET left_at = now(), leave_reason = 'banned', removed_by = $3 WHERE dormitory_id = $1 AND user_id = $2`,
+		n.dorm, bannedMod.ID, n.admin.ID)
+	byAdmin, byMod2 := uuid.Must(uuid.NewV7()), uuid.Must(uuid.NewV7())
+	env.Exec(t, `INSERT INTO user_sanctions (id, user_id, dormitory_id, kind, reason, created_by) VALUES ($1, $2, $3, 'suspension', 'x', $4)`,
+		byAdmin, n.member.ID, n.dorm, n.admin.ID)
+	env.Exec(t, `INSERT INTO user_sanctions (id, user_id, dormitory_id, kind, reason, created_by) VALUES ($1, $2, $3, 'suspension', 'x', $4)`,
+		byMod2, n.member2.ID, n.dorm, n.mod2.ID)
+	run(t,
+		check{name: "moderator lifts the ban of a banned moderator", user: &n.mod, method: http.MethodPost, path: revoke(n.dorm, ban), body: reason, want: 403},
+		check{name: "moderator lifts the administrator's sanction", user: &n.mod, method: http.MethodPost, path: revoke(n.dorm, byAdmin), body: reason, want: 403},
+		check{name: "moderator lifts another moderator's sanction", user: &n.mod, method: http.MethodPost, path: revoke(n.dorm, byMod2), body: reason, want: 200},
+		check{name: "administrator lifts the ban of a moderator", user: &n.admin, method: http.MethodPost, path: revoke(n.dorm, ban), body: reason, want: 200},
+	)
 }

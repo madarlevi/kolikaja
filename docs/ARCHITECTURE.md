@@ -128,6 +128,8 @@ There are no default secrets anywhere.
 | `AUTH_COOKIE_SECURE` | no | `true` | `false` allowed only with `KOLIKAJA_ENV=development` |
 | `DATA_DIR` | no | `/data` | generated keys and meal photos (`photos/`, §8); the `kolikaja-data` volume |
 | `PHOTO_MAX_BYTES` | no | `10485760` | 1–25 MiB (25 MiB is also the DB check) |
+| `PHOTO_DECODE_MEMORY_MB` | no | `256` | 64–2048; memory budget of concurrent photo decodes (§8, T-72) |
+| `PHOTO_UPLOAD_CONCURRENCY` | no | `4` | 1–64; uploads received or processed at once (§8, T-72) |
 | `CORS_ALLOWED_ORIGINS` | no | empty | cross-origin access is off by default |
 | `TRUSTED_PROXIES` | yes in Compose | empty | CIDRs whose `X-Forwarded-For` is honoured. Compose sets it to the fixed subnet of the `frontend` network; the API uses the right-most address that is not a trusted proxy. When empty in production the API logs a warning, because every client would then share the proxy's IP for rate limits (§11). |
 | `DORMITORY_CREATION` | no | `global_admins` | or `all_users` |
@@ -475,9 +477,15 @@ earlier MinIO design).
    membership, suspension, the dormitory's photo switch, an active `photo_upload_block` sanction and the rating
    window. The body is limited by `http.MaxBytesReader` (`PHOTO_MAX_BYTES`, 10 MiB by default, 413 above it).
 2. The file type is decided by magic bytes (JPEG, PNG, WebP; 415 otherwise). The header is read first and images
-   over 40 megapixels or 20 000 px per side are rejected before full decoding (decompression-bomb protection);
-   decoding shares a bounded memory budget.
-3. The JPEG orientation tag is applied, then the image is **re-encoded** to JPEG (quality 82) at `thumb` 400 px,
+   over 40 megapixels or 20 000 px per side are rejected before full decoding (decompression-bomb protection).
+   Decoding shares a memory budget (`PHOTO_DECODE_MEMORY_MB`, 256 MiB by default): each image is weighted by an
+   upper bound of what its decoder and the scaling allocate (progressive JPEG coefficients, colour conversion,
+   interlaced PNG, WebP), and an image that alone exceeds the budget is refused (T-72). At most
+   `PHOTO_UPLOAD_CONCURRENCY` uploads (4), and 2 per user, are received or processed at once; the body must arrive
+   within 60 s. Twice the large variant stays reserved until encoding ends; operators set `GOMEMLIMIT` to about the
+   budget plus 256 MiB for everything else.
+3. The image is shrunk by area averaging, one source row at a time (no full-size intermediate), the JPEG
+   orientation tag is applied, and it is **re-encoded** to JPEG (quality 82) at `thumb` 400 px,
    `medium` 1080 px and `large` 2048 px (longest edge, never enlarged). Re-encoding drops all metadata (EXIF,
    GPS, XMP). Variants are written atomically through `os.Root` to
    `DATA_DIR/photos/<dormitoryId>/<photoId>/<variant>.jpg`; paths are derived from server IDs only. If the data
