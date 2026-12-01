@@ -201,6 +201,9 @@
   kolikaja:
     image: ghcr.io/madarlevi/kolikaja:latest
     container_name: kolikaja
+    env_file:
+      - path: .env
+        required: false
     environment:
       - TZ=Europe/Budapest
       # - PUBLIC_BASE_URL=https://kolikaja.example.org  #optional: the public https address behind a reverse proxy

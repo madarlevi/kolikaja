@@ -10,7 +10,8 @@ import { fileURLToPath } from 'node:url';
 const S=fileURLToPath(new URL('../site/', import.meta.url));
 const labels=['Le se menj','Ha nem vagy éhenhalás szélén, hagyd','Ehető, ha nincs más','Amúgy eskü nem olyan szar','Már határozottan ehetőnek nevezhető'];
 const readme=fs.readFileSync(S+'../README.md','utf8').split('\n');
-const s=readme.findIndex(l=>l.trim()==='```yaml'); let e=s+1; while(readme[e].trim()!=='```')e++;
+// The full compose file is the yaml block that starts with "services:" (the install options show one-line snippets).
+const s=readme.findIndex((l,i)=>l.trim()==='```yaml'&&(readme[i+1]||'').trim()==='services:'); let e=s+1; while(readme[e].trim()!=='```')e++;
 const yaml=readme.slice(s+1,e).map(l=>l.startsWith('   ')?l.slice(3):l).join('\n');
 let fail=0; const bad=m=>{console.log('FAIL',m);fail++};
 for(const [f,lang] of [['index.html','hu'],['en/index.html','en']]){
