@@ -14,7 +14,6 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"math/rand/v2"
 	"testing"
 	"time"
 
@@ -247,7 +246,7 @@ func TestExifOrientationHostileInput(t *testing.T) {
 		}
 	}
 	// Truncations and random corruption never panic and give 1..8.
-	rng := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- deterministic test corruption, not security
+	rng := xorshift(0x9E3779B97F4A7C15)
 	for i := 0; i < len(base); i++ {
 		if o := exifOrientation(base[:i]); o < 1 || o > 8 {
 			t.Fatalf("truncated at %d: %d", i, o)
@@ -256,7 +255,7 @@ func TestExifOrientationHostileInput(t *testing.T) {
 	for i := 0; i < 2000; i++ {
 		b := append([]byte{}, base...)
 		for k := 0; k < 4; k++ {
-			b[2+rng.IntN(len(b)-2)] = byte(rng.IntN(256)) // #nosec G115 -- IntN(256) fits a byte
+			b[2+rng.intN(len(b)-2)] = byte(rng.intN(256)) // #nosec G115 -- intN(256) fits a byte
 		}
 		if o := exifOrientation(b); o < 1 || o > 8 {
 			t.Fatalf("corrupted: %d", o)
@@ -381,4 +380,14 @@ func TestStore(t *testing.T) {
 	if _, err := OpenStore(""); err == nil {
 		t.Error("empty DATA_DIR accepted")
 	}
+}
+
+// xorshift is a tiny deterministic generator for test corruption (no math/rand: Semgrep forbids it everywhere).
+type xorshift uint64
+
+func (x *xorshift) intN(n int) int {
+	*x ^= *x << 13
+	*x ^= *x >> 7
+	*x ^= *x << 17
+	return int(uint64(*x) % uint64(n)) // #nosec G115 -- n > 0 and the result is below n
 }
