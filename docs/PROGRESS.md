@@ -492,7 +492,17 @@ contract 0.4.0. Branch `feat/stock-photos`.
   CONTRIBUTING and CODE_OF_CONDUCT remain open phase-7 items (unchanged by this branch).
 - [x] Local: gofmt, vet, unit and DB tests (embedded PostgreSQL 17), golangci-lint, gosec, govulncheck, Redocly,
   authorization matrix 117/117; web lint, typecheck, 72 tests, build.
-- [ ] CI run URL: recorded after the pull request is green.
+- [x] CI: PR #18 green (17 checks), https://github.com/madarlevi/kolikaja/actions/runs/46744530038 (the first run failed
+  only on Semgrep `math-random-used` in a test; replaced by a local generator).
+- [x] Release v0.5.0 (https://github.com/madarlevi/kolikaja/releases/tag/v0.5.0): release workflow green, contract asset
+  `openapi-v0.5.0.yaml` (sha256 44d1d347…74be), images on GHCR and Docker Hub (`madarlevi/kolikaja:0.5.0`, `0.5`,
+  `latest`; Docker Hub is live since the `DOCKERHUB_*` settings were added on 2026-12-01).
+- [x] CI secrets set by the maintainer's values (never printed): `GITLAB_MIRROR_TOKEN` in all three repositories,
+  `DOCKERHUB_TOKEN` + variable `DOCKERHUB_USERNAME`. GitLab backups re-synced; `main` equal on GitHub and GitLab for
+  kolikaja, kolikaja-android and kolikaja-ios.
+- [x] Deployed to the maintainer's server: v0.5.0 healthy, migrations at 17, optional `.env` added to its compose file
+  (backup of the old file kept next to it).
+- [ ] Android Round 2: PR madarlevi/kolikaja-android#8 (contract pinned to the v0.5.0 asset); on-device check pending.
 
 ## Session 10 – install options, optional .env, GitLab Pages (2026-12-01)
 - [x] `docker-compose.yml` reads an optional `.env` (T-70); README install options (GitHub, Docker Hub, GitLab;
