@@ -243,6 +243,16 @@ const upsertNoneQuery = `
 	       photo_page_url = NULL, download_location = NULL, chosen_by = EXCLUDED.chosen_by, checked_at = NULL,
 	       next_attempt_at = NULL, failures = 0, updated_at = EXCLUDED.updated_at`
 
+// SetNone turns the internet photo of a dish name off in the dormitory, as a moderator's decision
+// (kept until a moderator changes it), for example when a report about the photo is upheld.
+func SetNone(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, dishName string, by uuid.UUID, now time.Time) error {
+	key := Key(dishName)
+	if key == "" {
+		return nil
+	}
+	return upsertNone(ctx, q, dormitoryID, key, dishName, by, now)
+}
+
 func upsertNone(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key, display string, by uuid.UUID, now time.Time) error {
 	if _, err := q.Exec(ctx, upsertNoneQuery, dormitoryID, key, display, by, now); err != nil {
 		return fmt.Errorf("stockphotos: none: %w", err)

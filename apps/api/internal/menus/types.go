@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/madarlevi/kolikaja/apps/api/internal/photos"
 	"github.com/madarlevi/kolikaja/apps/api/internal/stockphotos"
 )
 
@@ -47,7 +48,8 @@ type MealSummary struct {
 	MyRecommendation *string   `json:"my_recommendation"`
 	CommentCount     int       `json:"comment_count"`
 	PhotoCount       int       `json:"photo_count"`
-	CoverPhoto       *struct{} `json:"cover_photo"`
+	// CoverPhoto is the user photo chosen for the viewer (docs/DECISIONS.md T-71).
+	CoverPhoto *photos.Ref `json:"cover_photo"`
 	// StockPhoto is the internet photo shown when there is no user photo (docs/DECISIONS.md T-69).
 	StockPhoto *stockphotos.StockPhoto `json:"stock_photo"`
 }
@@ -75,7 +77,7 @@ type MealDetail struct {
 	MyRecommendation *string                 `json:"my_recommendation"`
 	CommentCount     int                     `json:"comment_count"`
 	PhotoCount       int                     `json:"photo_count"`
-	CoverPhoto       *struct{}               `json:"cover_photo"`
+	CoverPhoto       *photos.Ref             `json:"cover_photo"`
 	StockPhoto       *stockphotos.StockPhoto `json:"stock_photo"`
 	RatingOpen       bool                    `json:"rating_open"`
 	RatingClosesAt   *time.Time              `json:"rating_closes_at"`

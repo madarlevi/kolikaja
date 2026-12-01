@@ -97,8 +97,7 @@ export function MealImage({ meal, variant, onStatus }: { meal: MealImageSource; 
   const stock = usableStockPhoto(meal.stock_photo);
   let image: Loaded | null = null;
   if (photo) {
-    // TODO(Round 2): user photo uploads are not exposed yet (cover_photo is null today); this path is the
-    // precedence rule from the contract and uses the PhotoRef variants.
+    // A user photo always wins over the internet photo (T-71); PhotoRef carries the three variants.
     image = {
       src: variant === "detail" ? photo.urls.large : photo.urls.medium,
       srcSet: variant === "detail" ? `${photo.urls.medium} 640w, ${photo.urls.large} 1280w` : `${photo.urls.thumb} 320w, ${photo.urls.medium} 640w, ${photo.urls.large} 1280w`,

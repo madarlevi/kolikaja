@@ -235,7 +235,7 @@ func loadExtras(ctx context.Context, q db.Querier, dormitoryID, userID uuid.UUID
 	}
 	if err := scanCounts(ctx, q, `
 		SELECT meal_id, '', count(*)::int FROM meal_photos
-		WHERE dormitory_id = $1 AND meal_id = ANY($2) AND status = 'ready' GROUP BY meal_id`, dormitoryID, mealIDs,
+		WHERE dormitory_id = $1 AND meal_id = ANY($2) AND status = 'ready' AND review_state <> 'declined' GROUP BY meal_id`, dormitoryID, mealIDs,
 		func(id uuid.UUID, _ string, n int) { x.Photos[id] = n }); err != nil {
 		return x, err
 	}

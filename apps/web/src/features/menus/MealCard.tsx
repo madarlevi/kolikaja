@@ -10,6 +10,8 @@ import type { Schemas } from "@/api/client";
 import { formatNumber } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { useState } from "react";
+import { useDormitoryContext } from "@/app/Layout";
+import { ReportButton } from "@/features/photos/ReportDialog";
 import { MealImage, StockAttribution, usableStockPhoto, type MealImageStatus } from "./MealImage";
 
 type Meal = Schemas["MealSummary"];
@@ -48,8 +50,9 @@ export function MealCard({ meal, href, compact = false }: { meal: Meal; href: st
   const { t } = useTranslation();
   const [imageStatus, setImageStatus] = useState<MealImageStatus>("loading");
   const stock = meal.cover_photo === null ? usableStockPhoto(meal.stock_photo) : null;
+  const { dormitoryId } = useDormitoryContext();
   return (
-    <li className="overflow-hidden rounded-card bg-surface">
+    <li className="relative overflow-hidden rounded-card bg-surface">
       <Link to={href} className="group block overflow-hidden rounded-card bg-surface transition-colors duration-150 hover:bg-raised">
         <div className={cn("relative w-full overflow-hidden bg-raised", compact ? "aspect-[4/3]" : "aspect-[3/4]")}>
           <MealImage meal={meal} variant="card" onStatus={setImageStatus} />
@@ -67,6 +70,15 @@ export function MealCard({ meal, href, compact = false }: { meal: Meal; href: st
           )}
         </div>
       </Link>
+      {(meal.cover_photo !== null || stock !== null) && (
+        <ReportButton
+          overlay
+          dormitoryId={dormitoryId}
+          targetType={meal.cover_photo ? "photo" : "stock_photo"}
+          targetId={meal.cover_photo ? meal.cover_photo.id : meal.id}
+          className="absolute top-2 right-2"
+        />
+      )}
       {stock && imageStatus === "loaded" && (
         <div className="px-3 pb-2">
           <StockAttribution photo={stock} compact />

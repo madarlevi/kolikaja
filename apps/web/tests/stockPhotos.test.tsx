@@ -80,7 +80,7 @@ describe("stock photo on cards", () => {
   });
 
   it("prefers the user photo and labels it", async () => {
-    const photo = { id: "p1", width: 800, height: 600, urls: { thumb: "/t.jpg", medium: "/m.jpg", large: "/l.jpg" } };
+    const photo = { id: "p1", width: 800, height: 600, urls: { thumb: "/t.jpg", medium: "/m.jpg", large: "/l.jpg" }, review: { state: "approved" as const, likes: 6, dislikes: 1, my_vote: null } };
     server.use(...todayWith({ ...withStock, cover_photo: photo }));
     renderAt(`/d/${DORM}`);
     const img = await screen.findByRole("img", { name: "Gulyásleves" });

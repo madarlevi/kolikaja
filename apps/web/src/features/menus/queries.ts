@@ -30,8 +30,9 @@ export function useWeek(dormitoryId: string, date: string) {
   });
 }
 
-export function useMeal(dormitoryId: string, mealId: string) {
+export function useMeal(dormitoryId: string, mealId: string, enabled = true) {
   return useQuery({
+    enabled: enabled && mealId !== "",
     queryKey: menuKeys.meal(dormitoryId, mealId),
     queryFn: () => unwrap(api.GET("/dormitories/{dormitoryId}/meals/{mealId}", { params: { path: { dormitoryId, mealId } } })),
   });

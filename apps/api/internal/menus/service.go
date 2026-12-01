@@ -15,6 +15,8 @@ import (
 
 	"github.com/madarlevi/kolikaja/apps/api/internal/audit"
 	"github.com/madarlevi/kolikaja/apps/api/internal/authz"
+	"github.com/madarlevi/kolikaja/apps/api/internal/mealwindow"
+	"github.com/madarlevi/kolikaja/apps/api/internal/photos"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/apierror"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/db"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/validate"
@@ -50,10 +52,7 @@ const (
 	maxMealsPerMenu = 30
 )
 
-func today(loc *time.Location, now time.Time) time.Time {
-	t := now.In(loc)
-	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC)
-}
+func today(loc *time.Location, now time.Time) time.Time { return mealwindow.Today(loc, now) }
 
 // Scopes of API keys accepted by read and write operations (docs/api/openapi.yaml x-api-key-scopes).
 var (
@@ -172,20 +171,25 @@ func (s *Service) loadMenus(ctx context.Context, dormitoryID, userID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
+	covers, err := photos.Covers(ctx, s.pool, dormitoryID, userID, mealIDs, s.now())
+	if err != nil {
+		return nil, err
+	}
 	names := make([]string, 0, len(meals))
-	for _, m := range meals {
-		if m.CoverPhoto == nil {
-			names = append(names, m.Name)
+	for i := range meals {
+		meals[i].CoverPhoto = covers[meals[i].ID]
+		if meals[i].CoverPhoto == nil {
+			names = append(names, meals[i].Name)
 		}
 	}
-	photos, err := s.stockPhotos(ctx, dormitoryID, names)
+	stock, err := s.stockPhotos(ctx, dormitoryID, names)
 	if err != nil {
 		return nil, err
 	}
 	for _, meal := range meals {
 		applyExtras(&meal, extras)
 		if meal.CoverPhoto == nil {
-			meal.StockPhoto = photos[stockphotos.Key(meal.Name)]
+			meal.StockPhoto = stock[stockphotos.Key(meal.Name)]
 		}
 		i := index[meal.MenuID]
 		menus[i].Meals = append(menus[i].Meals, meal)
@@ -344,20 +348,7 @@ func (s *Service) visibleMeal(ctx context.Context, m *authz.Membership, dormitor
 
 // ratingWindow reports whether rating is open and when it closes.
 func ratingWindow(row mealRow, dc dormitoryContext, now time.Time) (bool, *time.Time) {
-	if row.Detail.Menu.Status != "published" {
-		return false, nil
-	}
-	day := today(dc.Location, now)
-	menuDay := time.Date(row.MenuDate.Year(), row.MenuDate.Month(), row.MenuDate.Day(), 0, 0, 0, 0, time.UTC)
-	if day.Before(menuDay) {
-		return false, nil
-	}
-	if dc.RatingWindowDays == nil {
-		return true, nil
-	}
-	last := menuDay.AddDate(0, 0, *dc.RatingWindowDays)
-	closes := time.Date(last.Year(), last.Month(), last.Day(), 0, 0, 0, 0, dc.Location).AddDate(0, 0, 1).UTC()
-	return !day.After(last), &closes
+	return mealwindow.Open(row.Detail.Menu.Status, row.MenuDate, dc.Location, dc.RatingWindowDays, now)
 }
 
 // Meal returns meal details with statistics and the caller's own rating.
@@ -390,12 +381,17 @@ func (s *Service) meal(ctx context.Context, p principal.Principal, dormitoryID, 
 	}
 	d.CommentCount, d.PhotoCount = x.Comments[mealID], x.Photos[mealID]
 	d.RatingOpen, d.RatingClosesAt = ratingWindow(row, dc, s.now())
+	covers, err := photos.Covers(ctx, s.pool, dormitoryID, p.UserID, []uuid.UUID{mealID}, s.now())
+	if err != nil {
+		return MealDetail{}, err
+	}
+	d.CoverPhoto = covers[mealID]
 	if d.CoverPhoto == nil {
-		photos, err := s.stockPhotos(ctx, dormitoryID, []string{d.Name})
+		stock, err := s.stockPhotos(ctx, dormitoryID, []string{d.Name})
 		if err != nil {
 			return MealDetail{}, err
 		}
-		d.StockPhoto = photos[stockphotos.Key(d.Name)]
+		d.StockPhoto = stock[stockphotos.Key(d.Name)]
 	}
 	return d, nil
 }

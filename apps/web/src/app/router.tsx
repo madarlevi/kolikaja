@@ -10,6 +10,7 @@ import { DormitoriesPage } from "@/features/dormitories/DormitoriesPage";
 import { MealPage } from "@/features/menus/MealPage";
 import { TodayPage } from "@/features/menus/TodayPage";
 import { WeekPage } from "@/features/menus/WeekPage";
+import NotificationsPage from "@/features/notifications/NotificationsPage";
 import { ProfilePage } from "@/features/profile/ProfilePage";
 import { DormitoryLayout, HomeRedirect, NotFoundPage, PublicOnly, RequireAuth, Shell } from "./Layout";
 
@@ -19,6 +20,7 @@ const CategoriesPage = lazy(() => import("@/features/admin/CategoriesPage"));
 const MembersPage = lazy(() => import("@/features/admin/MembersPage"));
 const SettingsPage = lazy(() => import("@/features/admin/SettingsPage"));
 const InvitationsPage = lazy(() => import("@/features/admin/InvitationsPage"));
+const ReportsPage = lazy(() => import("@/features/admin/ReportsPage"));
 const ApiKeysPage = lazy(() => import("@/features/admin/ApiKeysPage"));
 
 const lazyPage = (node: ReactNode) => <Suspense fallback={<LoadingState />}>{node}</Suspense>;
@@ -36,6 +38,7 @@ export const routes: RouteObject[] = [
           { index: true, element: <HomeRedirect /> },
           { path: "dormitories", element: <DormitoriesPage /> },
           { path: "profile", element: <ProfilePage /> },
+          { path: "notifications", element: <NotificationsPage /> },
           {
             path: "d/:dormitoryId",
             element: <DormitoryLayout />,
@@ -52,6 +55,7 @@ export const routes: RouteObject[] = [
                   { path: "categories", element: lazyPage(<CategoriesPage />) },
                   { path: "members", element: lazyPage(<MembersPage />) },
                   { path: "settings", element: lazyPage(<SettingsPage />) },
+                  { path: "reports", element: lazyPage(<ReportsPage />) },
                   { path: "invitations", element: lazyPage(<InvitationsPage />) },
                   { path: "api-keys", element: lazyPage(<ApiKeysPage />) },
                 ],

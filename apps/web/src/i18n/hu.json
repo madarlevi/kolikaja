@@ -67,7 +67,8 @@
     "service_unavailable": "A szolgáltatás átmenetileg nem érhető el.",
     "setup_required": "Ez a példány még nincs beállítva. A regisztráció az adminisztrátori fiók létrehozása után nyílik meg.",
     "setup_host_not_allowed": "A beállítás csak akkor működik, ha a KoliKaját az IP-címével (például http://192.168.x.y:8080), a localhost címen vagy helyi névvel nyitod meg. Nyisd meg így, vagy állítsd be a PUBLIC_BASE_URL értékét a használt címre.",
-    "setup_completed": "Az adminisztrátori fiók már létezik. Jelentkezz be. Ha nem te hoztad létre, akkor valaki más: állítsd le a szervert, töröld az adatait a docker compose down -v paranccsal, és indítsd újra."
+    "setup_completed": "Az adminisztrátori fiók már létezik. Jelentkezz be. Ha nem te hoztad létre, akkor valaki más: állítsd le a szervert, töröld az adatait a docker compose down -v paranccsal, és indítsd újra.",
+    "photo_upload_blocked": "A fotófeltöltés átmenetileg tiltva van, mert az utóbbi fotóidat többször elutasították vagy eltávolították. Később újra próbálkozhatsz; kérdéseddel fordulj a kollégium moderátoraihoz."
   },
   "validation": {
     "required": "Kötelező mező.",
@@ -438,6 +439,56 @@
       "deleteText": "A kollégium és minden tagsága megszűnik, az API-kulcsok és meghívók érvénytelenné válnak. Ez nem vonható vissza.",
       "deleteConfirm": "A megerősítéshez írd be a rövid azonosítót: {{slug}}",
       "deleteFinal": "Végleges törlés"
+    },
+    "reports": {
+      "title": "Bejelentések",
+      "openTitle": "Nyitott bejelentések",
+      "resolvedTitle": "Elbírált bejelentések",
+      "showResolved": "Megjelenítés",
+      "hideResolved": "Elrejtés",
+      "gone": "A bejelentett tartalom már nem érhető el.",
+      "userTarget": "Bejelentett felhasználó: {{name}}",
+      "stockAlt": "A bejelentett internetes fotó",
+      "photoAlt": "A bejelentett fotó",
+      "changeStock": "Internetes fotó cseréje",
+      "reporter": "Bejelentő: {{name}}",
+      "subject": "Érintett: {{name}}",
+      "remove": "Eltávolítás",
+      "keep": "Rendben, marad",
+      "status": {
+        "open": "Nyitott",
+        "resolved": "Elbírálva"
+      },
+      "target": {
+        "comment": "hozzászólás",
+        "photo": "felhasználói fotó",
+        "stock_photo": "internetes fotó",
+        "user": "felhasználó"
+      },
+      "resolution": {
+        "content_removed": "Döntés: eltávolítva",
+        "user_sanctioned": "Döntés: a felhasználó korlátozva",
+        "no_action": "Döntés: nincs teendő",
+        "dismissed": "Döntés: marad"
+      },
+      "empty": {
+        "open": "Nincs nyitott bejelentés",
+        "resolved": "Még nincs elbírált bejelentés"
+      },
+      "done": {
+        "content_removed": "A tartalom eltávolítva.",
+        "dismissed": "A bejelentés lezárva, a tartalom marad."
+      }
+    },
+    "sanctions": {
+      "title": "Fotófeltöltési tiltások",
+      "text": "Aki egymás után több fotóját elutasították vagy eltávolították, átmenetileg nem tölthet fel fotót. Itt feloldhatod.",
+      "empty": "Nincs érvényes fotófeltöltési tiltás.",
+      "until": "Tiltva eddig: {{date}}",
+      "indefinite": "Határozatlan ideig",
+      "lift": "Feloldás",
+      "lifted": "A tiltás feloldva.",
+      "revokeReason": "Feloldva a moderátor által."
     }
   },
   "stockPhoto": {
@@ -466,6 +517,102 @@
       "savedAuto": "Automatikus fotó beállítva.",
       "savedNone": "Ehhez az ételhez nem jelenik meg internetes fotó.",
       "attribution": "Fotók: Unsplash. A kiválasztott fotó mellett a készítő neve is megjelenik."
+    }
+  },
+  "photos": {
+    "title": "Fotók",
+    "empty": "Még nincs feltöltött fotó. Légy te az első!",
+    "alt": "Fotó, feltöltő: {{author}}",
+    "you": "Te",
+    "counts": "👍 {{likes}} · 👎 {{dislikes}}",
+    "trialPrompt": "Új fotó – tetszik?",
+    "voteGroup": "Szavazás a fotóra",
+    "like": "Tetszik",
+    "dislike": "Nem tetszik",
+    "state": {
+      "trial": "Próbaidőszak",
+      "approved": "Elfogadva",
+      "declined": "Elutasítva"
+    },
+    "upload": {
+      "button": "Fotó feltöltése",
+      "uploading": "Feltöltés…",
+      "hint": "JPEG, PNG vagy WebP, legfeljebb {{mb}} MB. A fotót a szerver átméretezi, a helyadatokat eltávolítja.",
+      "badType": "Ez a fájltípus nem támogatott. Válassz JPEG, PNG vagy WebP képet.",
+      "tooLarge": "A fájl túl nagy (legfeljebb {{mb}} MB lehet).",
+      "done": "Köszönjük! A fotódról néhány tag szavaz, utána mindenkinek megjelenhet.",
+      "error": {
+        "photo_upload_blocked": "A fotófeltöltés átmenetileg tiltva van, mert az utóbbi fotóidat többször elutasították vagy eltávolították. Később újra próbálkozhatsz; kérdéseddel fordulj a kollégium moderátoraihoz.",
+        "rating_closed": "Ehhez az ételhez már nem lehet fotót feltölteni.",
+        "payload_too_large": "A fájl túl nagy.",
+        "unsupported_media_type": "Ez a fájltípus nem támogatott. Válassz JPEG, PNG vagy WebP képet.",
+        "image_rejected": "A képet nem tudtuk feldolgozni (sérült, túl nagy felbontású vagy nem kép).",
+        "rate_limited": "Túl sok feltöltés. Várj egy kicsit, majd próbáld újra.",
+        "feature_disabled": "A fotófeltöltés ebben a kollégiumban ki van kapcsolva."
+      }
+    }
+  },
+  "report": {
+    "button": "Jelentés",
+    "title": "Fotó jelentése",
+    "text": "Ha a fotó nem ide való vagy sérti a szabályokat, jelezd a moderátoroknak.",
+    "textStock": "Ha az internetes fotó nem illik az ételhez vagy sérti a szabályokat, jelezd a moderátoroknak.",
+    "reason": "Mi a probléma?",
+    "details": "Részletek",
+    "submit": "Jelentés küldése",
+    "sent": "Köszönjük, a moderátorok megkapták a jelentést.",
+    "reasons": {
+      "not_suitable": "Nem ide való",
+      "inappropriate": "Nem megfelelő tartalom",
+      "spam": "Spam",
+      "harassment": "Zaklatás",
+      "hate_speech": "Gyűlöletkeltés",
+      "misinformation": "Félrevezető",
+      "other": "Egyéb"
+    }
+  },
+  "notifications": {
+    "title": "Értesítések",
+    "bell": "Értesítések",
+    "bellUnread_one": "Értesítések, {{count}} olvasatlan",
+    "bellUnread_other": "Értesítések, {{count}} olvasatlan",
+    "new": "Új",
+    "markRead": "Megjelölés olvasottként",
+    "markAll": "Mind olvasott",
+    "empty": "Nincs értesítésed",
+    "emptyText": "Itt jelennek meg a hozzászólások, közlemények és a moderációs hírek.",
+    "thisMeal": "egy étel",
+    "kind": {
+      "comment": {
+        "created_one": "Új hozzászólás: {{meal}}",
+        "created_other": "{{count}} új hozzászólás: {{meal}}"
+      },
+      "announcement": {
+        "published": "Új közlemény: {{title}}"
+      },
+      "moderation": {
+        "content_removed": "A tartalmadat egy moderátor eltávolította.",
+        "sanction_applied": "Korlátozást kaptál a kollégiumban.",
+        "sanction_lifted": "A korlátozásodat feloldották.",
+        "report_resolved": "Az általad küldött bejelentést elbírálták.",
+        "report_created_one": "Új bejelentés érkezett a moderátoroknak.",
+        "report_created_other": "{{count}} új bejelentés érkezett a moderátoroknak."
+      },
+      "membership": {
+        "role_changed": "A szerepköröd megváltozott.",
+        "admin_assigned": "Adminisztrátor lettél."
+      },
+      "account": {
+        "password_reset_issued": "Jelszó-visszaállítást indítottak a fiókodhoz."
+      },
+      "admin": {
+        "oversight": "Felügyeleti értesítés a rendszergazdáktól."
+      },
+      "photo": {
+        "approved": "A fotód elfogadták: {{meal}}",
+        "declined": "A fotód nem kapott elég szavazatot: {{meal}}",
+        "upload_blocked": "A fotófeltöltésed átmenetileg tiltva lett, mert több fotód is elutasításra került."
+      }
     }
   }
 }

@@ -138,7 +138,7 @@ export function metaHandler(setupRequired: boolean | (() => boolean) = false, st
       setup_required: typeof setupRequired === "function" ? setupRequired() : setupRequired,
       dormitory_creation: "global_admins",
       legal: { privacy_policy_url: null, terms_url: null, trademarks_url: null, operator_contact: null },
-      limits: { photo_max_bytes: 1, photo_content_types: [], password_min_length: 12, password_max_length: 128 },
+      limits: { photo_max_bytes: 10 * 1024 * 1024, photo_content_types: ["image/jpeg", "image/png", "image/webp"], password_min_length: 12, password_max_length: 128 },
     }),
   );
 }
@@ -151,4 +151,11 @@ export function signedIn(role: Schemas["DormitoryRole"] = "member") {
   ];
 }
 
-export const server = setupServer(metaHandler());
+/** Background requests every signed-in view makes; tests override them with server.use. */
+export const baseHandlers = [
+  http.get(`${API}/me/notifications/unread-count`, () => HttpResponse.json({ count: 0 })),
+  http.get(`${API}/dormitories/:id/meals/:mealId/photos`, () => HttpResponse.json({ data: [], next_cursor: null })),
+  http.get(`${API}/dormitories/:id`, () => HttpResponse.json(dormitory(true))),
+];
+
+export const server = setupServer(metaHandler(), ...baseHandlers);

@@ -29,6 +29,9 @@ const (
 
 var rank = map[string]int{RoleMember: 1, RoleModerator: 2, RoleAdmin: 3}
 
+// Rank returns the order of a role (member 1, moderator 2, admin 3; 0 for anything else).
+func Rank(role string) int { return rank[role] }
+
 // AtLeast reports whether role is at least minRole.
 func AtLeast(role, minRole string) bool { return rank[role] >= rank[minRole] && rank[role] > 0 }
 

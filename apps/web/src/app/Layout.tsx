@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/controls";
 import { PageTitle } from "@/components/ui/page";
 import { EmptyState, ErrorState, LoadingState, OfflineBanner } from "@/components/ui/states";
 import { useMe, useMeta } from "@/features/auth/queries";
+import { NotificationBell } from "@/features/notifications/NotificationsPage";
 import { atLeast, useMyDormitories } from "@/features/dormitories/queries";
 import { cn } from "@/lib/cn";
 import { readPref, writePref } from "@/lib/storage";
@@ -145,6 +146,7 @@ function AppFrame({ user }: { user: Schemas["CurrentUser"] }) {
               ))}
             </ul>
           </nav>
+          <NotificationBell />
           <span className="sr-only">{t("nav.signedInAs", { name: user.display_name })}</span>
         </div>
       </header>

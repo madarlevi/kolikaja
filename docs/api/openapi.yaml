@@ -10,7 +10,7 @@ info:
   # Contract release version. It equals the release tag without "v" (checked by
   # .github/workflows/release.yml); the URL version of the API is /api/v1 independently.
   # 0.x: the contract may still change before the first stable release.
-  version: 0.4.0
+  version: 0.5.0
   summary: Multi-dormitory food menu and community rating platform.
   description: |
     REST API shared by the KoliKaja web, Android and iOS clients and by server-to-server integrations.
@@ -2649,11 +2649,17 @@ paths:
     post:
       tags: [photos]
       operationId: createPhotoUpload
-      summary: Start a meal photo upload
+      summary: Upload a meal photo
       description: |
-        Returns a presigned POST policy for direct upload to object storage, limited to the declared
-        content type and size and valid for a few minutes. Same availability rules as ratings
-        (`409 rating_closed`); `403 feature_disabled` when photos are turned off.
+        Uploads a photo for the meal as `multipart/form-data` with one part named `file` (JPEG, PNG or WebP, at most
+        `InstanceMeta.limits.photo_max_bytes`, 10 MiB by default, and 40 megapixels). The server checks the file
+        type by its content, turns the image upright according to its orientation tag, removes all metadata
+        (EXIF, GPS), stores JPEG variants `thumb` (400 px), `medium` (1080 px) and `large` (2048 px, long side) in
+        its data volume and returns the photo, which starts its trial (docs/DECISIONS.md T-71).
+        Same availability rules as ratings (`409 rating_closed`); `403 feature_disabled` when photos are turned off
+        in the dormitory; `403 photo_upload_blocked` while the user has an active photo upload block;
+        `413 payload_too_large`; `415 unsupported_media_type`; `422 image_rejected` for unreadable, too large or
+        malformed images.
       security:
         - cookieAuth: []
           csrfToken: []
@@ -2663,16 +2669,24 @@ paths:
       requestBody:
         required: true
         content:
-          application/json:
+          multipart/form-data:
             schema:
-              $ref: '#/components/schemas/UploadRequest'
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+            encoding:
+              file:
+                contentType: image/jpeg, image/png, image/webp
       responses:
         '201':
-          description: Upload ticket.
+          description: The stored photo (in trial).
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/PhotoUploadTicket'
+                $ref: '#/components/schemas/Photo'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2683,6 +2697,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
@@ -2761,41 +2779,68 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
-  /dormitories/{dormitoryId}/photos/{photoId}/complete:
+  /dormitories/{dormitoryId}/photos/{photoId}/my-vote:
     parameters:
       - $ref: '#/components/parameters/DormitoryId'
       - $ref: '#/components/parameters/PhotoId'
-    post:
+    put:
       tags: [photos]
-      operationId: completePhotoUpload
-      summary: Finish a meal photo upload
+      operationId: votePhoto
+      summary: Like or dislike a photo
       description: |
-        Validates the uploaded object (magic bytes, size, pixel dimensions), re-encodes it without any
-        metadata (EXIF, GPS) and creates the `thumb`, `medium` and `large` variants. Only the uploader
-        can complete. A missing upload returns `409 upload_missing`; a rejected image `422 image_rejected`.
+        Records the caller's vote on a user photo (one per user, changeable). Votes decide whether a photo in its
+        trial becomes the cover for everyone and rank approved photos (docs/DECISIONS.md T-71). Users cannot vote on
+        their own photos (`403`).
       security:
         - cookieAuth: []
           csrfToken: []
         - bearerAuth: []
       x-required-role: member
-      x-rate-limit: upload
+      x-rate-limit: write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoVoteRequest'
       responses:
         '200':
-          description: Photo ready.
+          description: The photo's review after the vote.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Photo'
+                $ref: '#/components/schemas/PhotoReview'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags: [photos]
+      operationId: deletePhotoVote
+      summary: Remove my vote from a photo
+      security:
+        - cookieAuth: []
+          csrfToken: []
+        - bearerAuth: []
+      x-required-role: member
+      x-rate-limit: write
+      responses:
+        '204':
+          description: Vote removed (also when there was none).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/TooManyRequests'
   /dormitories/{dormitoryId}/photos/{photoId}/images/{variant}:
@@ -2867,6 +2912,9 @@ paths:
       operationId: createReport
       summary: Report a comment, photo or user
       description: |
+        A report notifies the dormitory's moderators and administrators (`moderation.report_created`). Members can
+        report user photos and the internet photo of a meal (`stock_photo`, `target_id` = meal id) everywhere they are
+        shown (docs/DECISIONS.md T-71).
         The target must belong to this dormitory (a reported user must be an active member). One open
         report per reporter and target (`409 already_reported`). Users cannot report themselves or their
         own content. Reports whose subject is a dormitory administrator are escalated to the global
@@ -4045,7 +4093,7 @@ components:
       name: variant
       in: path
       required: true
-      description: '`thumb` (longest edge 320 px), `medium` (1024 px) or `large` (2048 px).'
+      description: '`thumb` (longest edge 400 px), `medium` (1080 px) or `large` (2048 px), JPEG without metadata.'
       schema:
         type: string
         enum: [thumb, medium, large]
@@ -4213,6 +4261,34 @@ components:
               code: not_found
               message: Resource not found.
               request_id: 01JDXK3Q6ZC2M4V8RXM9Y7T5PA
+    PayloadTooLarge:
+      description: The upload exceeds the size limit (`payload_too_large`).
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: payload_too_large
+              message: The file is too large.
+              request_id: 01JDXK3Q6ZC2M4V8RXM9Y7T5PA
+    UnsupportedMediaType:
+      description: The upload is not a JPEG, PNG or WebP image (`unsupported_media_type`).
+      headers:
+        X-Request-ID:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: unsupported_media_type
+              message: Only JPEG, PNG and WebP images are accepted.
+              request_id: 01JDXK3Q6ZC2M4V8RXM9Y7T5PA
     ServiceUnavailable:
       description: An external service the operation needs (for example Unsplash) cannot be reached (`service_unavailable`).
       headers:
@@ -4356,7 +4432,10 @@ components:
       enum: [open, resolved]
     SanctionKind:
       type: string
-      enum: [suspension, ban]
+      description: |
+        `photo_upload_block`: the user cannot upload photos in the dormitory (set automatically for 30 days after
+        three bad photos in a row, docs/DECISIONS.md T-71, or by a moderator); everything else still works.
+      enum: [suspension, ban, photo_upload_block]
     NextCursor:
       type: [string, 'null']
       description: Cursor of the next page, or null on the last page.
@@ -4416,6 +4495,7 @@ components:
         - image_rejected
         - payload_too_large
         - unsupported_media_type
+        - photo_upload_blocked
         - rate_limited
         - internal_error
         - service_unavailable
@@ -5001,15 +5081,6 @@ components:
           type: integer
         expires_at:
           $ref: '#/components/schemas/Timestamp'
-    PhotoUploadTicket:
-      type: object
-      required: [photo_id, upload]
-      properties:
-        photo_id:
-          $ref: '#/components/schemas/Uuid'
-        upload:
-          $ref: '#/components/schemas/UploadTicket'
-
     # ---------------------------------------------------------------- notifications
     Notification:
       type: object
@@ -5030,6 +5101,10 @@ components:
             - membership.admin_assigned
             - account.password_reset_issued
             - admin.oversight
+            - moderation.report_created
+            - photo.approved
+            - photo.declined
+            - photo.upload_blocked
         dormitory_id:
           oneOf:
             - $ref: '#/components/schemas/Uuid'
@@ -5070,6 +5145,37 @@ components:
           type: integer
           minimum: 0
 
+    PhotoReview:
+      type: object
+      description: |
+        Community review of a user photo (docs/DECISIONS.md T-71). `trial`: new, shown to a sample of members until
+        it has 5 votes; `approved`: at least 60 % liked it (or a moderator kept it), shown to everyone and ranked;
+        `declined`: not liked enough, no longer used as a cover.
+      required: [state, likes, dislikes, my_vote]
+      properties:
+        state:
+          type: string
+          enum: [trial, approved, declined]
+        likes:
+          type: integer
+          minimum: 0
+        dislikes:
+          type: integer
+          minimum: 0
+        my_vote:
+          oneOf:
+            - $ref: '#/components/schemas/PhotoVoteValue'
+            - type: 'null'
+    PhotoVoteValue:
+      type: string
+      enum: [like, dislike]
+    PhotoVoteRequest:
+      type: object
+      additionalProperties: false
+      required: [value]
+      properties:
+        value:
+          $ref: '#/components/schemas/PhotoVoteValue'
     StockPhoto:
       type: object
       description: |
@@ -5505,7 +5611,10 @@ components:
             - $ref: '#/components/schemas/Timestamp'
             - type: 'null'
         created_by:
-          $ref: '#/components/schemas/UserRef'
+          description: The moderator who set it; null for an automatic photo upload block (docs/DECISIONS.md T-71).
+          oneOf:
+            - $ref: '#/components/schemas/UserRef'
+            - type: 'null'
         created_at:
           $ref: '#/components/schemas/Timestamp'
         revoked_at:
@@ -5775,7 +5884,10 @@ components:
           format: uri-reference
     PhotoRef:
       type: object
-      required: [id, width, height, urls]
+      description: |
+        A user photo shown as a meal's cover. The cover is chosen per viewer: a photo in its trial is shown to a
+        sample of members (20 %, 40 % for trusted uploaders), approved photos to everyone (docs/DECISIONS.md T-71).
+      required: [id, width, height, urls, review]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -5785,6 +5897,8 @@ components:
           type: integer
         urls:
           $ref: '#/components/schemas/PhotoUrls'
+        review:
+          $ref: '#/components/schemas/PhotoReview'
     MealSummary:
       type: object
       required: [id, menu_id, category, name, description, allergens, allergen_note, position, stats, my_rating, my_recommendation, comment_count, photo_count, cover_photo, stock_photo]
@@ -5830,7 +5944,7 @@ components:
             - type: 'null'
         stock_photo:
           description: |
-            Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo exists,
+            Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo is the cover,
             when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
             `cover_photo` first, then `stock_photo`, then the placeholder.
           oneOf:
@@ -5890,7 +6004,7 @@ components:
             - type: 'null'
         stock_photo:
           description: |
-            Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo exists,
+            Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo is the cover,
             when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
             `cover_photo` first, then `stock_photo`, then the placeholder.
           oneOf:
@@ -6287,7 +6401,7 @@ components:
           maxLength: 2000
     Photo:
       type: object
-      required: [id, meal_id, author, status, width, height, urls, created_at, permissions]
+      required: [id, meal_id, author, status, width, height, urls, created_at, permissions, review]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -6310,6 +6424,8 @@ components:
           $ref: '#/components/schemas/Timestamp'
         permissions:
           $ref: '#/components/schemas/ContentPermissions'
+        review:
+          $ref: '#/components/schemas/PhotoReview'
     PhotoPage:
       type: object
       required: [data, next_cursor]
@@ -6324,10 +6440,14 @@ components:
     # ---------------------------------------------------------------- moderation
     ReportTargetType:
       type: string
-      enum: [comment, photo, user]
+      description: |
+        `stock_photo` reports the internet photo shown for a meal (`target_id` = the meal's id): moderators can then
+        choose another photo or turn it off for that dish.
+      enum: [comment, photo, stock_photo, user]
     ReportReason:
       type: string
-      enum: [spam, harassment, hate_speech, inappropriate, misinformation, other]
+      description: '`not_suitable`: the content does not fit here (for example a photo that does not show the dish).'
+      enum: [spam, harassment, hate_speech, inappropriate, misinformation, not_suitable, other]
     ReportResolution:
       type: string
       enum: [content_removed, user_sanctioned, no_action, dismissed]
@@ -6381,8 +6501,12 @@ components:
             - $ref: '#/components/schemas/Uuid'
             - type: 'null'
         subject_user:
-          description: The user the report is about (the reported user or the author of the reported content).
-          $ref: '#/components/schemas/UserRef'
+          description: |
+            The user the report is about (the reported user or the author of the reported content); null for an
+            internet photo (`stock_photo`), which has no author in this instance.
+          oneOf:
+            - $ref: '#/components/schemas/UserRef'
+            - type: 'null'
         reason:
           $ref: '#/components/schemas/ReportReason'
         details:
