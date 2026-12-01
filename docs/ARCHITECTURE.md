@@ -33,20 +33,20 @@ KoliKaja is a self-hostable, multi-tenant platform. Each dormitory is a tenant. 
 source of truth; the web app, the Android app and the iOS app use the same versioned REST API (`/api/v1`).
 
 ```
-                 ┌──────────────────────── docker compose ───────────────────────────┐
- Browser ──HTTPS─┤► web (Caddy, non-root)                                            │
- (PWA)           │    ├─ /            static React build                             │
-                 │    ├─ /api/*  ───► api (Go, distroless, non-root) ──► postgres     │
- Android ─HTTPS──┤    ├─ /healthz, /readyz ─► api                     └──► minio      │
- iOS ─────HTTPS──┤    └─ /storage/* ─► minio (presigned POST uploads only)            │
-                 │ migrate (one-shot, same image as api) ──► postgres                 │
- Integrations ───┤ minio-init (one-shot, creates bucket, least-privilege user)        │
- (X-API-Key)     └────────────────────────────────────────────────────────────────────┘
- TLS: terminated by the operator's proxy or by Caddy (operator choice, documented in phase 3).
+                 ┌────────────────── docker compose (T-66) ──────────────────┐
+ Browser ──HTTP(S)┤► kolikaja (Go, distroless, non-root, port 8080)           │
+ (PWA)           │    ├─ /            static React build                     │
+ Android ─HTTP(S)┤    ├─ /api/v1/*    API (photos stored in /data, §8)       │
+ iOS ─────HTTP(S)┤    └─ /healthz, /readyz                                   │
+ Integrations ───┤        │ Unix socket (shared volume)                      │
+ (X-API-Key)     │        ▼                                                  │
+                 │ kolikaja-db (postgres:17-alpine, no network)             │
+                 └───────────────────────────────────────────────────────────┘
+ TLS: terminated by the operator's reverse proxy in front of port 8080 (optional).
 ```
 
 Design goals, in order: security and tenant isolation, low resource use (single small VM), maintainability,
-user experience. No microservices: one API process, one database, one object store.
+user experience. No microservices: one API process and one database; files (photos, keys) live in the data volume.
 
 **Repositories (D-06).** This repository (madarlevi/kolikaja) holds the API, the web app, the deployment,
 the documentation and the contract. The Android app is developed in madarlevi/kolikaja-android and the iOS
@@ -126,12 +126,8 @@ There are no default secrets anywhere.
 | `REFRESH_TOKEN_TTL` | no | `720h` (30 days) | idle lifetime of each refresh token |
 | `SESSION_MAX_AGE` | no | `2160h` (90 days) | absolute session lifetime |
 | `AUTH_COOKIE_SECURE` | no | `true` | `false` allowed only with `KOLIKAJA_ENV=development` |
-| `S3_ENDPOINT` | yes | – | internal endpoint, e.g. `minio:9000` |
-| `S3_PUBLIC_URL` | yes | – | URL that clients POST uploads to, e.g. `https://kolikaja.example/storage` |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | yes | – | least-privilege MinIO user, never the root user |
-| `S3_BUCKET` | no | `kolikaja-media` | private bucket |
-| `S3_REGION` | no | `us-east-1` | fixed so signing needs no network call |
-| `PHOTO_MAX_BYTES` | no | `10485760` | upper bound 25 MiB (DB check) |
+| `DATA_DIR` | no | `/data` | generated keys and meal photos (`photos/`, §8); the `kolikaja-data` volume |
+| `PHOTO_MAX_BYTES` | no | `10485760` | 1–25 MiB (25 MiB is also the DB check) |
 | `CORS_ALLOWED_ORIGINS` | no | empty | cross-origin access is off by default |
 | `TRUSTED_PROXIES` | yes in Compose | empty | CIDRs whose `X-Forwarded-For` is honoured. Compose sets it to the fixed subnet of the `frontend` network; the API uses the right-most address that is not a trusted proxy. When empty in production the API logs a warning, because every client would then share the proxy's IP for rate limits (§11). |
 | `DORMITORY_CREATION` | no | `global_admins` | or `all_users` |
@@ -608,7 +604,7 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
 > **one port**, published as `8080:8080` on all interfaces. `kolikaja-db` (`postgres:17-alpine`) runs with
 > `listen_addresses=` empty and `network_mode: none`: no network and no TCP listener at all, so `trust` authentication applies only to the Unix socket,
 > which the app reaches through the shared `kolikaja-db-socket` volume (`DB_HOST=/run/postgresql` is the default).
-> A TLS reverse proxy in front of the one port is the operator's choice. MinIO is added with the photo pipeline.
+> A TLS reverse proxy in front of the one port is the operator's choice. Photos are stored in the data volume (T-71); there is no object storage.
 > The `secrets-init` and `migrate` services of session 3 (T-46), the `.env` + `gen-secrets.sh` flow and the
 > separate Caddy `web` service described below are replaced.
 > **Images (T-64):** GitHub Actions publishes one multi-platform image (`linux/amd64`, `linux/arm64`),
@@ -617,7 +613,7 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
 > pulls (`:latest`; the operator edits the tag to pin a version), so an installation needs nothing but that file;
 > `docker-compose.build.yml` builds from the repository (CI and modified versions).
 
-Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
+*Original phase 1 design, superseded by T-66 and T-71 (kept for history):* Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
 question in §18), `minio-init` (one-shot: bucket, lifecycle rule, least-privilege user and policy), `migrate`
 (one-shot, API image, `/app/migrate up`), `api` (depends on healthy postgres and minio and on migrate
 having completed; distroless static `nonroot` image, read-only root filesystem, `HEALTHCHECK` via
@@ -701,10 +697,9 @@ Compose environment variables locally. The Docker image and the Compose stack we
 job (D-08) on PR #3: https://github.com/madarlevi/kolikaja/actions/runs/46150503881.
 
 Open questions (also listed in `docs/PROGRESS.md`):
-1. **MinIO distribution**: the availability and license terms of maintained MinIO server images must be checked
-   in phase 3. The API uses only the S3 API, so another S3-compatible server can replace MinIO if needed.
+1. ~~MinIO distribution~~: resolved by T-71, photos are stored in the data volume and no object storage is used.
 2. **Android application ID** `io.github.madarlevi.kolikaja` is tracked in madarlevi/kolikaja-android.
-3. Presigned POST through the `/storage` path of the reverse proxy must be verified at runtime (phase 3).
+3. ~~Presigned POST through `/storage`~~: resolved by T-71 (direct multipart upload to the API).
 
 ## 19. Continuous integration, releases and security gates
 - `.github/workflows/ci.yml` runs on pushes to `main`, on pull requests, weekly and on demand. A `detect` job

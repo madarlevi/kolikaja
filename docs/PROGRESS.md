@@ -473,6 +473,20 @@ contract 0.4.0. Branch `feat/stock-photos`.
   photographer; the key does not appear in the server log.
 - [ ] Android (after release v0.4.0, which the Android app pins).
 
+## Session 11 – Round 2: user photos, review, reports, notifications (2026-12-01)
+- [x] Contract 0.5.0 (T-71): multipart photo upload, votes, `PhotoReview`, `stock_photo` reports, `not_suitable`,
+  `photo_upload_block`, four notification kinds; `Report.subject_user` and `Sanction.created_by` nullable.
+  Redocly valid; authorization matrix 117/117.
+- [x] API: migration 0017; upload pipeline into `DATA_DIR/photos` (magic bytes, 40 MP bomb guard, orientation,
+  metadata-free JPEG 400/1080/2048); images with membership check; votes, trial sampling (20 %/40 %), approval at
+  5 votes/60 %, cover ranking, automatic 30-day upload block after three bad photos; reports incl. internet photos
+  with moderator notifications; notifications; sanctions. New dependency `golang.org/x/image` v0.48.0 (BSD-3).
+- [x] Web: upload with progress, votes, gallery, report buttons on every photo, notification bell and page, reports
+  queue and upload blocks in the admin area. Local: lint 0 warnings, typecheck, 72 tests, build.
+- [ ] Not built: global-admin endpoints for escalated reports and instance-wide sanctions; avatars; deleting one's
+  own photo in the web UI; photo reads still work when a dormitory turns photos off (only uploads are refused).
+- [ ] CI run URL, security review and legal audit: see below once recorded.
+
 ## Session 10 – install options, optional .env, GitLab Pages (2026-12-01)
 - [x] `docker-compose.yml` reads an optional `.env` (T-70); README install options (GitHub, Docker Hub, GitLab;
   Android: GitHub, GitLab, F-Droid later); `deploy/env.example` explains the `.env`.
