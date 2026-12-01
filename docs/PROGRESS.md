@@ -473,6 +473,12 @@ contract 0.4.0. Branch `feat/stock-photos`.
   photographer; the key does not appear in the server log.
 - [ ] Android (after release v0.4.0, which the Android app pins).
 
+## Session 10 – install options, optional .env, GitLab Pages (2026-12-01)
+- [x] `docker-compose.yml` reads an optional `.env` (T-70); README install options (GitHub, Docker Hub, GitLab;
+  Android: GitHub, GitLab, F-Droid later); `deploy/env.example` explains the `.env`.
+- [x] GitLab Pages public at https://madarlevi.gitlab.io/kolikaja/ (HTTP 200, unique domain off).
+- [ ] Docker Hub image appears once `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` are set (README already lists it).
+
 ## Phase 2 – Backend
 - [x] Config loading, fail-fast on missing secrets (session 3)
 - [~] Auth: register, login, logout, refresh rotation, reuse detection (session 3); sessions list, password change, account deletion open

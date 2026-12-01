@@ -4,11 +4,16 @@
 # KoliKaja: put this file into an empty folder as docker-compose.yml and run
 #   docker compose up -d
 # Then open http://<this computer's address>:8080 and create the administrator account.
+# Optional settings (for example the Unsplash key) go into a file called .env next to this file;
+# see deploy/env.example. Without it everything runs with the defaults.
 # Update: docker compose pull && docker compose up -d
 services:
   kolikaja:
     image: ghcr.io/madarlevi/kolikaja:latest
     container_name: kolikaja
+    env_file:
+      - path: .env
+        required: false
     environment:
       - TZ=Europe/Budapest
       # - PUBLIC_BASE_URL=https://kolikaja.example.org  #optional: the public https address behind a reverse proxy

@@ -42,9 +42,45 @@ at the same address. The mobile apps live in separate repositories:
 
 ## Install (Docker)
 
-You need Docker with the Compose plugin (Docker Desktop on Windows and macOS, or Docker
-Engine with `docker compose` on Linux). GitHub builds the image (`ghcr.io/madarlevi/kolikaja`,
-for `linux/amd64` and `linux/arm64`), so there is nothing to build.
+You need Docker with the Compose plugin, version 2.24 or newer (Docker Desktop on Windows and macOS,
+or Docker Engine with `docker compose` on Linux). The image is built for `linux/amd64` and
+`linux/arm64` (for example a 64-bit ARM home server), so there is nothing to build. It is published in
+three places; choose one and use its `image:` line in step 3:
+
+<details open>
+<summary><b>GitHub Container Registry</b> (default): <code>ghcr.io/madarlevi/kolikaja:latest</code></summary>
+
+Built by GitHub Actions from [github.com/madarlevi/kolikaja](https://github.com/madarlevi/kolikaja), the
+primary repository. This is the line in the file below:
+
+```yaml
+    image: ghcr.io/madarlevi/kolikaja:latest
+```
+</details>
+
+<details>
+<summary><b>Docker Hub</b>: <code>madarlevi/kolikaja:latest</code></summary>
+
+The same image, published to [hub.docker.com/r/madarlevi/kolikaja](https://hub.docker.com/r/madarlevi/kolikaja)
+by the same GitHub workflow. Replace the `image:` line in step 3 with:
+
+```yaml
+    image: madarlevi/kolikaja:latest
+```
+</details>
+
+<details>
+<summary><b>GitLab Container Registry</b>: <code>registry.gitlab.com/madarlevi/kolikaja:latest</code></summary>
+
+Built independently by GitLab CI from the backup at
+[gitlab.com/madarlevi/kolikaja](https://gitlab.com/madarlevi/kolikaja) (`:edge` follows `main`, release tags
+give `:X.Y.Z`, `:X.Y` and `:latest`). Replace the `image:` line in step 3 with:
+
+```yaml
+    image: registry.gitlab.com/madarlevi/kolikaja:latest
+```
+</details>
+
 
 1. Create a folder, for example `kolikaja`.
 2. In it, create a file called `docker-compose.yml`.
@@ -55,6 +91,9 @@ for `linux/amd64` and `linux/arm64`), so there is nothing to build.
      kolikaja:
        image: ghcr.io/madarlevi/kolikaja:latest
        container_name: kolikaja
+       env_file:
+         - path: .env
+           required: false
        environment:
          - TZ=Europe/Budapest
          # - PUBLIC_BASE_URL=https://kolikaja.example.org  #optional: the public https address behind a reverse proxy
@@ -93,8 +132,11 @@ for `linux/amd64` and `linux/arm64`), so there is nothing to build.
    ```
 
    (The same file is [`docker-compose.yml`](docker-compose.yml) in this repository.)
-4. Run `docker compose up -d` in that folder.
-5. Open **http://&lt;this computer's address&gt;:8080** (on the same computer: http://localhost:8080)
+4. Optional: put settings into a file called `.env` in the same folder, one `NAME=value` per line, for
+   example the Unsplash key for internet photos (`UNSPLASH_ACCESS_KEY=…`). All settings are in
+   [`deploy/env.example`](deploy/env.example). Without a `.env` everything runs with the defaults.
+5. Run `docker compose up -d` in that folder.
+6. Open **http://&lt;this computer's address&gt;:8080** (on the same computer: http://localhost:8080)
    and create the **administrator account**. Done.
 
 Then create your dormitory in the web app (**Kollégiumok → Új kollégium**) and invite people.
@@ -154,20 +196,45 @@ The usual way to fill the menu is automatic: the dormitory's menu software sends
 week again updates it and keeps the ratings of unchanged dishes. The request format, error codes,
 limits and examples (curl, Python) are in **[docs/integration/menu-api.md](docs/integration/menu-api.md)**.
 
-## Testing with the Android app
+## Android app
 
-1. Download the debug APK: open the latest successful run of the
-   [Android CI workflow](https://github.com/madarlevi/kolikaja-android/actions/workflows/ci.yml)
-   and download the `kolikaja-debug-apk` artifact. You need to be signed in to GitHub. The
-   artifact is a ZIP file with the APK inside.
-2. Install it on the phone. Copy the APK to the device and open it, and allow installing from
+Choose where to get the app:
+
+<details open>
+<summary><b>GitHub</b>: debug APK from GitHub Actions</summary>
+
+Open the latest successful run of the
+[Android CI workflow](https://github.com/madarlevi/kolikaja-android/actions/workflows/ci.yml) and download
+the `kolikaja-debug-apk` artifact. You need to be signed in to GitHub. The artifact is a ZIP file with the
+APK inside.
+</details>
+
+<details>
+<summary><b>GitLab</b>: debug APK from GitLab CI</summary>
+
+Open the latest passed `main` pipeline of the backup at
+[gitlab.com/madarlevi/kolikaja-android/-/pipelines](https://gitlab.com/madarlevi/kolikaja-android/-/pipelines?ref=main),
+choose the `android` job and download its artifacts (a ZIP file with the APK and the licence files).
+</details>
+
+<details>
+<summary><b>F-Droid</b>: coming later</summary>
+
+The app is prepared for F-Droid (store texts in `fastlane/`, build metadata in the Android repository's
+[`docs/FDROID.md`](https://github.com/madarlevi/kolikaja-android/blob/main/docs/FDROID.md)). F-Droid asks for
+about three months of development before it includes a new app, so it will be submitted again later.
+</details>
+
+Then:
+
+1. Install it on the phone. Copy the APK to the device and open it, and allow installing from
    this source when Android asks. Or use `adb install app-debug.apk`.
-3. On the first screen enter the server address:
+2. On the first screen enter the server address:
    - Phone on the same Wi-Fi: `http://<the server's LAN IP>:8080` (for example
      `http://192.168.1.20:8080`). Allow incoming connections on port 8080 in the server's
      firewall if it has one. The test setup uses plain HTTP, so do this on a network you trust.
    - Android emulator on the same computer: `http://10.0.2.2:8080`
-4. Register or log in, join a dormitory (for example the demo dormitory) and rate today's
+3. Register or log in, join a dormitory (for example the demo dormitory) and rate today's
    meals.
 
 The debug build accepts plain `http://` addresses so it can reach a test server on your
