@@ -22,6 +22,9 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/dormitories"
 	"github.com/madarlevi/kolikaja/apps/api/internal/http/middleware"
 	"github.com/madarlevi/kolikaja/apps/api/internal/menus"
+	"github.com/madarlevi/kolikaja/apps/api/internal/moderation"
+	"github.com/madarlevi/kolikaja/apps/api/internal/notifications"
+	"github.com/madarlevi/kolikaja/apps/api/internal/photos"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/apierror"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/httpx"
 	"github.com/madarlevi/kolikaja/apps/api/internal/stockphotos"
@@ -78,6 +81,17 @@ func NewRouter(d Deps) (http.Handler, error) {
 	}
 	menuH := menus.NewHandler(menus.NewService(d.Pool, d.Now).WithStockPhotos(stock), d.Logger)
 	stockH := stockphotos.NewHandler(stock, d.Logger)
+	// User photos live in DATA_DIR/photos (docs/DECISIONS.md T-71). Without a usable directory the
+	// API still starts; uploads and images then answer 503.
+	photoStore, err := photos.OpenStore(cfg.DataDir)
+	if err != nil {
+		d.Logger.Warn("photo storage unavailable; uploads are disabled", "error", err)
+		photoStore = nil
+	}
+	photoSvc := photos.NewService(d.Pool, photoStore, d.Now, d.Logger, cfg.PhotoDecodeMemory)
+	photoH := photos.NewHandler(photoSvc, d.Logger, cfg.PhotoMaxBytes, cfg.PhotoUploadConcurrency)
+	modH := moderation.NewHandler(moderation.NewService(d.Pool, photoSvc, stock, d.Now), d.Logger)
+	notifH := notifications.NewHandler(notifications.NewService(d.Pool, d.Now), d.Logger)
 	keySvc := apikeys.NewService(d.Pool, d.Now, d.Logger)
 	keyH := apikeys.NewHandler(keySvc, d.Logger)
 	latest, err := migrations.Latest()
@@ -147,6 +161,14 @@ func NewRouter(d Deps) (http.Handler, error) {
 					r.Get("/dormitories/{dormitoryId}/members/{userId}", dormH.GetMember)
 					r.Get("/dormitories/{dormitoryId}/invitations", dormH.ListInvitations)
 					r.Get("/dormitories/{dormitoryId}/api-keys", keyH.List)
+					r.Get("/me/notifications", notifH.List)
+					r.Get("/me/notifications/unread-count", notifH.Unread)
+					r.Get("/dormitories/{dormitoryId}/meals/{mealId}/photos", photoH.ListMeal)
+					r.Get("/dormitories/{dormitoryId}/photos", photoH.ListDormitory)
+					r.Get("/dormitories/{dormitoryId}/photos/{photoId}", photoH.Get)
+					r.Get("/dormitories/{dormitoryId}/reports", modH.ListReports)
+					r.Get("/dormitories/{dormitoryId}/reports/{reportId}", modH.GetReport)
+					r.Get("/dormitories/{dormitoryId}/sanctions", modH.ListSanctions)
 				})
 				r.Group(func(r chi.Router) {
 					r.Use(rl(writeRule()))
@@ -164,7 +186,22 @@ func NewRouter(d Deps) (http.Handler, error) {
 					r.Delete("/dormitories/{dormitoryId}/meals/{mealId}/my-rating", menuH.DeleteRating)
 					r.Put("/dormitories/{dormitoryId}/meals/{mealId}/my-recommendation", menuH.PutRecommendation)
 					r.Delete("/dormitories/{dormitoryId}/meals/{mealId}/my-recommendation", menuH.DeleteRecommendation)
+					r.Post("/me/notifications/read-all", notifH.MarkAllRead)
+					r.Post("/me/notifications/{notificationId}/read", notifH.MarkRead)
+					r.Delete("/dormitories/{dormitoryId}/photos/{photoId}", photoH.Delete)
+					r.Put("/dormitories/{dormitoryId}/photos/{photoId}/my-vote", photoH.Vote)
+					r.Delete("/dormitories/{dormitoryId}/photos/{photoId}/my-vote", photoH.DeleteVote)
+					r.Post("/dormitories/{dormitoryId}/reports", modH.CreateReport)
+					r.Post("/dormitories/{dormitoryId}/reports/{reportId}/resolve", modH.ResolveReport)
+					r.Post("/dormitories/{dormitoryId}/reports/{reportId}/escalate", modH.EscalateReport)
+					r.Post("/dormitories/{dormitoryId}/sanctions", modH.CreateSanction)
+					r.Post("/dormitories/{dormitoryId}/sanctions/{sanctionId}/revoke", modH.RevokeSanction)
 				})
+				// Photo uploads: 30 per hour per user; images: 600 per minute (docs/ARCHITECTURE.md §11).
+				r.With(rl(middleware.Rule{Bucket: "upload", Limit: 30, Window: time.Hour, KeyFunc: middleware.ByUserOrIP})).
+					Post("/dormitories/{dormitoryId}/meals/{mealId}/photos", photoH.Upload)
+				r.With(rl(middleware.Rule{Bucket: "image", Limit: 600, Window: time.Minute, KeyFunc: middleware.ByUserOrIP})).
+					Get("/dormitories/{dormitoryId}/photos/{photoId}/images/{variant}", photoH.Image)
 				// Internet photos (moderators): 20 per hour per user; both operations also count
 				// against the instance's Unsplash budget, of which moderators get at most half.
 				r.Group(func(r chi.Router) {

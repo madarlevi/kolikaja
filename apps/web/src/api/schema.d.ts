@@ -1344,10 +1344,16 @@ export interface paths {
         get: operations["listMealPhotos"];
         put?: never;
         /**
-         * Start a meal photo upload
-         * @description Returns a presigned POST policy for direct upload to object storage, limited to the declared
-         *     content type and size and valid for a few minutes. Same availability rules as ratings
-         *     (`409 rating_closed`); `403 feature_disabled` when photos are turned off.
+         * Upload a meal photo
+         * @description Uploads a photo for the meal as `multipart/form-data` with one part named `file` (JPEG, PNG or WebP, at most
+         *     `InstanceMeta.limits.photo_max_bytes`, 10 MiB by default, and 40 megapixels). The server checks the file
+         *     type by its content, turns the image upright according to its orientation tag, removes all metadata
+         *     (EXIF, GPS), stores JPEG variants `thumb` (400 px), `medium` (1080 px) and `large` (2048 px, long side) in
+         *     its data volume and returns the photo, which starts its trial (docs/DECISIONS.md T-71).
+         *     Same availability rules as ratings (`409 rating_closed`); `403 feature_disabled` when photos are turned off
+         *     in the dormitory; `403 photo_upload_blocked` while the user has an active photo upload block;
+         *     `413 payload_too_large`; `415 unsupported_media_type`; `422 image_rejected` for unreadable, too large or
+         *     malformed images.
          */
         post: operations["createPhotoUpload"];
         delete?: never;
@@ -1400,7 +1406,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/dormitories/{dormitoryId}/photos/{photoId}/complete": {
+    "/dormitories/{dormitoryId}/photos/{photoId}/my-vote": {
         parameters: {
             query?: never;
             header?: never;
@@ -1411,15 +1417,16 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        put?: never;
         /**
-         * Finish a meal photo upload
-         * @description Validates the uploaded object (magic bytes, size, pixel dimensions), re-encodes it without any
-         *     metadata (EXIF, GPS) and creates the `thumb`, `medium` and `large` variants. Only the uploader
-         *     can complete. A missing upload returns `409 upload_missing`; a rejected image `422 image_rejected`.
+         * Like or dislike a photo
+         * @description Records the caller's vote on a user photo (one per user, changeable). Votes decide whether a photo in its
+         *     trial becomes the cover for everyone and rank approved photos (docs/DECISIONS.md T-71). Users cannot vote on
+         *     their own photos (`403`).
          */
-        post: operations["completePhotoUpload"];
-        delete?: never;
+        put: operations["votePhoto"];
+        post?: never;
+        /** Remove my vote from a photo */
+        delete: operations["deletePhotoVote"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1432,7 +1439,7 @@ export interface paths {
             path: {
                 dormitoryId: components["parameters"]["DormitoryId"];
                 photoId: components["parameters"]["PhotoId"];
-                /** @description `thumb` (longest edge 320 px), `medium` (1024 px) or `large` (2048 px). */
+                /** @description `thumb` (longest edge 400 px), `medium` (1080 px) or `large` (2048 px), JPEG without metadata. */
                 variant: components["parameters"]["PhotoVariant"];
             };
             cookie?: never;
@@ -1472,7 +1479,10 @@ export interface paths {
         put?: never;
         /**
          * Report a comment, photo or user
-         * @description The target must belong to this dormitory (a reported user must be an active member). One open
+         * @description A report notifies the dormitory's moderators and administrators (`moderation.report_created`). Members can
+         *     report user photos and the internet photo of a meal (`stock_photo`, `target_id` = meal id) everywhere they are
+         *     shown (docs/DECISIONS.md T-71).
+         *     The target must belong to this dormitory (a reported user must be an active member). One open
          *     report per reporter and target (`409 already_reported`). Users cannot report themselves or their
          *     own content. Reports whose subject is a dormitory administrator are escalated to the global
          *     administrators automatically. The reporter's identity is visible only to the people who handle
@@ -2067,8 +2077,12 @@ export interface components {
         ApiKeyScope: "dormitories:read" | "menus:read" | "menus:write" | "stats:read" | "announcements:write";
         /** @enum {string} */
         ReportStatus: "open" | "resolved";
-        /** @enum {string} */
-        SanctionKind: "suspension" | "ban";
+        /**
+         * @description `photo_upload_block`: the user cannot upload photos in the dormitory (set automatically for 30 days after
+         *     three bad photos in a row, docs/DECISIONS.md T-71, or by a moderator); everything else still works.
+         * @enum {string}
+         */
+        SanctionKind: "suspension" | "ban" | "photo_upload_block";
         /** @description Cursor of the next page, or null on the last page. */
         NextCursor: string | null;
         Error: {
@@ -2081,7 +2095,7 @@ export interface components {
             };
         };
         /** @enum {string} */
-        ErrorCode: "bad_request" | "ambiguous_credentials" | "unauthenticated" | "invalid_credentials" | "invalid_token" | "session_revoked" | "forbidden" | "csrf_failed" | "suspended" | "banned" | "account_banned" | "feature_disabled" | "invitation_required" | "setup_required" | "setup_host_not_allowed" | "not_found" | "invitation_invalid" | "conflict" | "already_exists" | "already_member" | "setup_completed" | "already_reported" | "last_admin" | "rating_closed" | "upload_missing" | "validation_failed" | "image_rejected" | "payload_too_large" | "unsupported_media_type" | "rate_limited" | "internal_error" | "service_unavailable";
+        ErrorCode: "bad_request" | "ambiguous_credentials" | "unauthenticated" | "invalid_credentials" | "invalid_token" | "session_revoked" | "forbidden" | "csrf_failed" | "suspended" | "banned" | "account_banned" | "feature_disabled" | "invitation_required" | "setup_required" | "setup_host_not_allowed" | "not_found" | "invitation_invalid" | "conflict" | "already_exists" | "already_member" | "setup_completed" | "already_reported" | "last_admin" | "rating_closed" | "upload_missing" | "validation_failed" | "image_rejected" | "payload_too_large" | "unsupported_media_type" | "photo_upload_blocked" | "rate_limited" | "internal_error" | "service_unavailable";
         ErrorDetail: {
             /** @description JSON pointer-like path of the field, for example `meals[2].name`. */
             field: string;
@@ -2362,14 +2376,10 @@ export interface components {
             max_bytes: number;
             expires_at: components["schemas"]["Timestamp"];
         };
-        PhotoUploadTicket: {
-            photo_id: components["schemas"]["Uuid"];
-            upload: components["schemas"]["UploadTicket"];
-        };
         Notification: {
             id: components["schemas"]["Uuid"];
             /** @enum {string} */
-            kind: "comment.created" | "announcement.published" | "moderation.content_removed" | "moderation.sanction_applied" | "moderation.sanction_lifted" | "moderation.report_resolved" | "membership.role_changed" | "membership.admin_assigned" | "account.password_reset_issued" | "admin.oversight";
+            kind: "comment.created" | "announcement.published" | "moderation.content_removed" | "moderation.sanction_applied" | "moderation.sanction_lifted" | "moderation.report_resolved" | "membership.role_changed" | "membership.admin_assigned" | "account.password_reset_issued" | "admin.oversight" | "moderation.report_created" | "photo.approved" | "photo.declined" | "photo.upload_blocked";
             dormitory_id: components["schemas"]["Uuid"] | null;
             /**
              * @description Kind-specific identifiers and short display texts, for example
@@ -2391,6 +2401,23 @@ export interface components {
         };
         UnreadCount: {
             count: number;
+        };
+        /**
+         * @description Community review of a user photo (docs/DECISIONS.md T-71). `trial`: new, shown to a sample of members until
+         *     it has 5 votes; `approved`: at least 60 % liked it (or a moderator kept it), shown to everyone and ranked;
+         *     `declined`: not liked enough, no longer used as a cover.
+         */
+        PhotoReview: {
+            /** @enum {string} */
+            state: "trial" | "approved" | "declined";
+            likes: number;
+            dislikes: number;
+            my_vote: components["schemas"]["PhotoVoteValue"] | null;
+        };
+        /** @enum {string} */
+        PhotoVoteValue: "like" | "dislike";
+        PhotoVoteRequest: {
+            value: components["schemas"]["PhotoVoteValue"];
         };
         /**
          * @description Photo from Unsplash chosen for a dish name of the dormitory (docs/DECISIONS.md T-69). Unsplash's API terms
@@ -2609,7 +2636,8 @@ export interface components {
             report_id: components["schemas"]["Uuid"] | null;
             starts_at: components["schemas"]["Timestamp"];
             ends_at: components["schemas"]["Timestamp"] | null;
-            created_by: components["schemas"]["UserRef"];
+            /** @description The moderator who set it; null for an automatic photo upload block (docs/DECISIONS.md T-71). */
+            created_by: components["schemas"]["UserRef"] | null;
             created_at: components["schemas"]["Timestamp"];
             revoked_at: components["schemas"]["Timestamp"] | null;
             revoked_by: components["schemas"]["UserRef"] | null;
@@ -2729,11 +2757,16 @@ export interface components {
             /** Format: uri-reference */
             large: string;
         };
+        /**
+         * @description A user photo shown as a meal's cover. The cover is chosen per viewer: a photo in its trial is shown to a
+         *     sample of members (20 %, 40 % for trusted uploaders), approved photos to everyone (docs/DECISIONS.md T-71).
+         */
         PhotoRef: {
             id: components["schemas"]["Uuid"];
             width: number;
             height: number;
             urls: components["schemas"]["PhotoUrls"];
+            review: components["schemas"]["PhotoReview"];
         };
         MealSummary: {
             id: components["schemas"]["Uuid"];
@@ -2752,7 +2785,7 @@ export interface components {
             photo_count: number;
             cover_photo: components["schemas"]["PhotoRef"] | null;
             /**
-             * @description Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo exists,
+             * @description Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo is the cover,
              *     when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
              *     `cover_photo` first, then `stock_photo`, then the placeholder.
              */
@@ -2779,7 +2812,7 @@ export interface components {
             photo_count: number;
             cover_photo: components["schemas"]["PhotoRef"] | null;
             /**
-             * @description Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo exists,
+             * @description Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo is the cover,
              *     when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
              *     `cover_photo` first, then `stock_photo`, then the placeholder.
              */
@@ -2946,15 +2979,23 @@ export interface components {
             urls: components["schemas"]["PhotoUrls"] | null;
             created_at: components["schemas"]["Timestamp"];
             permissions: components["schemas"]["ContentPermissions"];
+            review: components["schemas"]["PhotoReview"];
         };
         PhotoPage: {
             data: components["schemas"]["Photo"][];
             next_cursor: components["schemas"]["NextCursor"];
         };
-        /** @enum {string} */
-        ReportTargetType: "comment" | "photo" | "user";
-        /** @enum {string} */
-        ReportReason: "spam" | "harassment" | "hate_speech" | "inappropriate" | "misinformation" | "other";
+        /**
+         * @description `stock_photo` reports the internet photo shown for a meal (`target_id` = the meal's id): moderators can then
+         *     choose another photo or turn it off for that dish.
+         * @enum {string}
+         */
+        ReportTargetType: "comment" | "photo" | "stock_photo" | "user";
+        /**
+         * @description `not_suitable`: the content does not fit here (for example a photo that does not show the dish).
+         * @enum {string}
+         */
+        ReportReason: "spam" | "harassment" | "hate_speech" | "inappropriate" | "misinformation" | "not_suitable" | "other";
         /** @enum {string} */
         ReportResolution: "content_removed" | "user_sanctioned" | "no_action" | "dismissed";
         CreateReportRequest: {
@@ -2980,8 +3021,11 @@ export interface components {
             target_type: components["schemas"]["ReportTargetType"];
             /** @description Null if the reported content was purged after resolution. */
             target_id: components["schemas"]["Uuid"] | null;
-            /** @description The user the report is about (the reported user or the author of the reported content). */
-            subject_user: components["schemas"]["UserRef"];
+            /**
+             * @description The user the report is about (the reported user or the author of the reported content); null for an
+             *     internet photo (`stock_photo`), which has no author in this instance.
+             */
+            subject_user: components["schemas"]["UserRef"] | null;
             reason: components["schemas"]["ReportReason"];
             details: string | null;
             /** @description Text of a reported comment at report time. */
@@ -3277,6 +3321,44 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description The upload exceeds the size limit (`payload_too_large`). */
+        PayloadTooLarge: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "payload_too_large",
+                 *         "message": "The file is too large.",
+                 *         "request_id": "01JDXK3Q6ZC2M4V8RXM9Y7T5PA"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description The upload is not a JPEG, PNG or WebP image (`unsupported_media_type`). */
+        UnsupportedMediaType: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "unsupported_media_type",
+                 *         "message": "Only JPEG, PNG and WebP images are accepted.",
+                 *         "request_id": "01JDXK3Q6ZC2M4V8RXM9Y7T5PA"
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
         /** @description An external service the operation needs (for example Unsplash) cannot be reached (`service_unavailable`). */
         ServiceUnavailable: {
             headers: {
@@ -3396,7 +3478,7 @@ export interface components {
         /** @description The `upload_id` returned by `createAvatarUpload`. */
         UploadId: components["schemas"]["Uuid"];
         AvatarId: components["schemas"]["Uuid"];
-        /** @description `thumb` (longest edge 320 px), `medium` (1024 px) or `large` (2048 px). */
+        /** @description `thumb` (longest edge 400 px), `medium` (1080 px) or `large` (2048 px), JPEG without metadata. */
         PhotoVariant: "thumb" | "medium" | "large";
         /** @description `small` (128 px square) or `medium` (512 px square). */
         AvatarVariant: "small" | "medium";
@@ -5674,17 +5756,20 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UploadRequest"];
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
             };
         };
         responses: {
-            /** @description Upload ticket. */
+            /** @description The stored photo (in trial). */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PhotoUploadTicket"];
+                    "application/json": components["schemas"]["Photo"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -5692,6 +5777,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
@@ -5778,7 +5865,40 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
-    completePhotoUpload: {
+    votePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+                photoId: components["parameters"]["PhotoId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoVoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The photo's review after the vote. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoReview"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    deletePhotoVote: {
         parameters: {
             query?: never;
             header?: never;
@@ -5790,20 +5910,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Photo ready. */
-            200: {
+            /** @description Vote removed (also when there was none). */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["Photo"];
-                };
+                content?: never;
             };
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };
     };
@@ -5814,7 +5930,7 @@ export interface operations {
             path: {
                 dormitoryId: components["parameters"]["DormitoryId"];
                 photoId: components["parameters"]["PhotoId"];
-                /** @description `thumb` (longest edge 320 px), `medium` (1024 px) or `large` (2048 px). */
+                /** @description `thumb` (longest edge 400 px), `medium` (1080 px) or `large` (2048 px), JPEG without metadata. */
                 variant: components["parameters"]["PhotoVariant"];
             };
             cookie?: never;

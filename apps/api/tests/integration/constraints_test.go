@@ -24,6 +24,7 @@ const (
 	menuB      = "00000000-0000-7000-8000-0000000000b1"
 	mealB      = "00000000-0000-7000-8000-0000000000b2"
 	reportA    = "00000000-0000-7000-8000-0000000000f1"
+	photoA     = "00000000-0000-7000-8000-0000000000a4"
 	sessionA   = "00000000-0000-7000-8000-0000000000e1"
 	sessionB   = "00000000-0000-7000-8000-0000000000e2"
 	apiKeyInst = "00000000-0000-7000-8000-0000000000c1"
@@ -71,6 +72,26 @@ func userReport(id, dorm, reporter, target, subject string) string {
 func sanction(user, dorm, reportID, createdBy string) string {
 	return `INSERT INTO user_sanctions (id, user_id, dormitory_id, kind, reason, report_id, created_by) VALUES (gen_random_uuid(), '` +
 		user + `', '` + dorm + `', 'suspension', 'x', '` + reportID + `', '` + createdBy + `')`
+}
+
+// photoRow inserts a ready photo of userA on mealA (dormitory A).
+const photoRow = `INSERT INTO meal_photos (id, dormitory_id, meal_id, user_id, status, declared_content_type, declared_size_bytes,
+	upload_expires_at, width, height, stored_size_bytes, processed_at) VALUES ('` + photoA + `', '` + dormA + `', '` + mealA + `', '` +
+	userA + `', 'ready', 'image/jpeg', 100, now(), 10, 10, 100, now())`
+
+func vote(dorm, user, value string) string {
+	return `INSERT INTO photo_votes (photo_id, dormitory_id, user_id, value) VALUES ('` + photoA + `', '` + dorm + `', '` + user +
+		`', '` + value + `')`
+}
+
+func stockReport(dorm, meal, subject string) string {
+	return `INSERT INTO reports (id, dormitory_id, reporter_id, target_type, target_meal_id, subject_user_id, reason) VALUES (gen_random_uuid(), '` +
+		dorm + `', '` + userB + `', 'stock_photo', '` + meal + `', ` + subject + `, 'not_suitable')`
+}
+
+func block(user, dorm, createdBy, kind string) string {
+	return `INSERT INTO user_sanctions (id, user_id, dormitory_id, kind, reason, created_by) VALUES (gen_random_uuid(), '` +
+		user + `', ` + dorm + `, '` + kind + `', 'x', ` + createdBy + `)`
 }
 
 func refreshToken(session, hexHash string) string {
@@ -164,6 +185,25 @@ func TestSchemaConstraints(t *testing.T) {
 		{"password reset notification kind accepted", []string{`INSERT INTO notifications (id, user_id, kind) VALUES (gen_random_uuid(), '` + userA + `', 'account.password_reset_issued')`}, ""},
 		{"admin oversight notification kind accepted", []string{`INSERT INTO notifications (id, user_id, kind) VALUES (gen_random_uuid(), '` + userA + `', 'admin.oversight')`}, ""},
 		{"unknown notification kind rejected", []string{`INSERT INTO notifications (id, user_id, kind) VALUES (gen_random_uuid(), '` + userA + `', 'marketing.newsletter')`}, "23514"},
+		// Migration 0017: photo reviews, reports on internet photos, photo upload blocks (T-71).
+		{"photo vote accepted", []string{photoRow, vote(dormA, userB, "like")}, ""},
+		{"cross-tenant photo vote rejected", []string{photoRow, vote(dormB, userB, "like")}, "23503"},
+		{"unknown vote value rejected", []string{photoRow, vote(dormA, userB, "meh")}, "23514"},
+		{"second vote of the same user rejected", []string{photoRow, vote(dormA, userB, "like"), vote(dormA, userB, "dislike")}, "23505"},
+		{"unknown review state rejected", []string{photoRow, `UPDATE meal_photos SET review_state = 'maybe', decided_at = now()`}, "23514"},
+		{"decision without a time rejected", []string{photoRow, `UPDATE meal_photos SET review_state = 'approved'`}, "23514"},
+		{"decision accepted", []string{photoRow, `UPDATE meal_photos SET review_state = 'declined', decided_at = now()`}, ""},
+		{"stock photo report accepted", []string{stockReport(dormA, mealA, "NULL")}, ""},
+		{"stock photo report with a subject rejected", []string{stockReport(dormA, mealA, "'"+userA+"'")}, "23514"},
+		{"cross-tenant stock photo report rejected", []string{stockReport(dormB, mealA, "NULL")}, "23503"},
+		{"duplicate open stock photo report rejected", []string{stockReport(dormA, mealA, "NULL"), stockReport(dormA, mealA, "NULL")}, "23505"},
+		{"comment report without a subject rejected", []string{`INSERT INTO reports (id, dormitory_id, reporter_id, target_type, target_comment_id, reason) VALUES (gen_random_uuid(), '` +
+			dormA + `', '` + userB + `', 'comment', '` + commentA + `', 'spam')`}, "23514"},
+		{"not_suitable reason accepted", []string{report(dormA, userB, "comment", "target_comment_id", commentA, userA, "not_suitable")}, ""},
+		{"automatic photo upload block accepted", []string{block(userB, "'"+dormA+"'", "NULL", "photo_upload_block")}, ""},
+		{"suspension without a creator rejected", []string{block(userB, "'"+dormA+"'", "NULL", "suspension")}, "23514"},
+		{"instance-wide photo upload block rejected", []string{block(userB, "NULL", "'"+userA+"'", "photo_upload_block")}, "23514"},
+		{"photo notification kind accepted", []string{`INSERT INTO notifications (id, user_id, kind) VALUES (gen_random_uuid(), '` + userA + `', 'photo.upload_blocked')`}, ""},
 		{"notification payload must be an object", []string{`INSERT INTO notifications (id, user_id, kind, payload) VALUES (gen_random_uuid(), '` + userA + `', 'announcement.published', '[1,2]'::jsonb)`}, "23514"},
 	}
 

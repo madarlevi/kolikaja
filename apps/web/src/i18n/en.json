@@ -67,7 +67,8 @@
     "service_unavailable": "The service is temporarily unavailable.",
     "setup_required": "This instance has not been set up yet. Registration opens after the administrator account is created.",
     "setup_host_not_allowed": "Setup only works when you open KoliKaja by its IP address (for example http://192.168.x.y:8080), by localhost or by a local name. Open it that way, or set PUBLIC_BASE_URL to the address you use.",
-    "setup_completed": "The administrator account already exists. Please sign in. If you did not create it, someone else did: stop the server, delete its data with docker compose down -v and start again."
+    "setup_completed": "The administrator account already exists. Please sign in. If you did not create it, someone else did: stop the server, delete its data with docker compose down -v and start again.",
+    "photo_upload_blocked": "Photo uploads are temporarily blocked because several of your recent photos were declined or removed. You can try again later; ask the dormitory moderators if you have questions."
   },
   "validation": {
     "required": "Required.",
@@ -438,6 +439,56 @@
       "deleteText": "The dormitory and all its memberships end; API keys and invitations stop working. This cannot be undone.",
       "deleteConfirm": "To confirm, type the short identifier: {{slug}}",
       "deleteFinal": "Delete permanently"
+    },
+    "reports": {
+      "title": "Reports",
+      "openTitle": "Open reports",
+      "resolvedTitle": "Handled reports",
+      "showResolved": "Show",
+      "hideResolved": "Hide",
+      "gone": "The reported content is no longer available.",
+      "userTarget": "Reported user: {{name}}",
+      "stockAlt": "The reported internet photo",
+      "photoAlt": "The reported photo",
+      "changeStock": "Change internet photo",
+      "reporter": "Reporter: {{name}}",
+      "subject": "Concerned: {{name}}",
+      "remove": "Remove",
+      "keep": "Fine, keep it",
+      "status": {
+        "open": "Open",
+        "resolved": "Handled"
+      },
+      "target": {
+        "comment": "comment",
+        "photo": "user photo",
+        "stock_photo": "internet photo",
+        "user": "user"
+      },
+      "resolution": {
+        "content_removed": "Decision: removed",
+        "user_sanctioned": "Decision: user restricted",
+        "no_action": "Decision: no action",
+        "dismissed": "Decision: kept"
+      },
+      "empty": {
+        "open": "No open reports",
+        "resolved": "No handled reports yet"
+      },
+      "done": {
+        "content_removed": "Content removed.",
+        "dismissed": "Report closed, the content stays."
+      }
+    },
+    "sanctions": {
+      "title": "Photo upload blocks",
+      "text": "Members whose photos were declined or removed several times in a row cannot upload photos for a while. You can lift the block here.",
+      "empty": "No active photo upload blocks.",
+      "until": "Blocked until {{date}}",
+      "indefinite": "Indefinitely",
+      "lift": "Lift block",
+      "lifted": "Block lifted.",
+      "revokeReason": "Lifted by a moderator."
     }
   },
   "stockPhoto": {
@@ -466,6 +517,102 @@
       "savedAuto": "Automatic photo set.",
       "savedNone": "No internet photo will be shown for this dish.",
       "attribution": "Photos: Unsplash. The photographer is credited next to the chosen photo."
+    }
+  },
+  "photos": {
+    "title": "Photos",
+    "empty": "No photos yet. Be the first!",
+    "alt": "Photo by {{author}}",
+    "you": "You",
+    "counts": "👍 {{likes}} · 👎 {{dislikes}}",
+    "trialPrompt": "New photo – do you like it?",
+    "voteGroup": "Vote on the photo",
+    "like": "Like",
+    "dislike": "Dislike",
+    "state": {
+      "trial": "On trial",
+      "approved": "Approved",
+      "declined": "Declined"
+    },
+    "upload": {
+      "button": "Upload photo",
+      "uploading": "Uploading…",
+      "hint": "JPEG, PNG or WebP, up to {{mb}} MB. The server resizes the photo and removes location data.",
+      "badType": "This file type is not supported. Choose a JPEG, PNG or WebP image.",
+      "tooLarge": "The file is too large (up to {{mb}} MB).",
+      "done": "Thank you! Some members will vote on your photo before everyone may see it.",
+      "error": {
+        "photo_upload_blocked": "Photo uploads are temporarily blocked because several of your recent photos were declined or removed. You can try again later; ask the dormitory moderators if you have questions.",
+        "rating_closed": "Photos can no longer be uploaded for this meal.",
+        "payload_too_large": "The file is too large.",
+        "unsupported_media_type": "This file type is not supported. Choose a JPEG, PNG or WebP image.",
+        "image_rejected": "We could not process the image (damaged, resolution too high or not an image).",
+        "rate_limited": "Too many uploads. Wait a moment and try again.",
+        "feature_disabled": "Photo uploads are turned off in this dormitory."
+      }
+    }
+  },
+  "report": {
+    "button": "Report",
+    "title": "Report photo",
+    "text": "If the photo does not belong here or breaks the rules, let the moderators know.",
+    "textStock": "If the internet photo does not fit the dish or breaks the rules, let the moderators know.",
+    "reason": "What is wrong?",
+    "details": "Details",
+    "submit": "Send report",
+    "sent": "Thank you, the moderators received your report.",
+    "reasons": {
+      "not_suitable": "Not suitable here",
+      "inappropriate": "Inappropriate content",
+      "spam": "Spam",
+      "harassment": "Harassment",
+      "hate_speech": "Hate speech",
+      "misinformation": "Misleading",
+      "other": "Other"
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "bell": "Notifications",
+    "bellUnread_one": "Notifications, {{count}} unread",
+    "bellUnread_other": "Notifications, {{count}} unread",
+    "new": "New",
+    "markRead": "Mark as read",
+    "markAll": "Mark all as read",
+    "empty": "No notifications",
+    "emptyText": "Comments, announcements and moderation news appear here.",
+    "thisMeal": "a meal",
+    "kind": {
+      "comment": {
+        "created_one": "New comment on {{meal}}",
+        "created_other": "{{count}} new comments on {{meal}}"
+      },
+      "announcement": {
+        "published": "New announcement: {{title}}"
+      },
+      "moderation": {
+        "content_removed": "A moderator removed your content.",
+        "sanction_applied": "You received a restriction in the dormitory.",
+        "sanction_lifted": "Your restriction was lifted.",
+        "report_resolved": "A report you sent was handled.",
+        "report_created_one": "A new report is waiting for the moderators.",
+        "report_created_other": "{{count}} new reports are waiting for the moderators."
+      },
+      "membership": {
+        "role_changed": "Your role changed.",
+        "admin_assigned": "You became an administrator."
+      },
+      "account": {
+        "password_reset_issued": "A password reset was started for your account."
+      },
+      "admin": {
+        "oversight": "Oversight notice from the instance administrators."
+      },
+      "photo": {
+        "approved": "Your photo was approved: {{meal}}",
+        "declined": "Your photo did not get enough votes: {{meal}}",
+        "upload_blocked": "Your photo uploads were temporarily blocked because several of your photos were declined."
+      }
     }
   }
 }

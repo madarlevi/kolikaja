@@ -29,6 +29,9 @@ const (
 
 var rank = map[string]int{RoleMember: 1, RoleModerator: 2, RoleAdmin: 3}
 
+// Rank returns the order of a role (member 1, moderator 2, admin 3; 0 for anything else).
+func Rank(role string) int { return rank[role] }
+
 // AtLeast reports whether role is at least minRole.
 func AtLeast(role, minRole string) bool { return rank[role] >= rank[minRole] && rank[role] > 0 }
 
@@ -62,6 +65,41 @@ func lookup(ctx context.Context, q db.Querier, dormitoryID, userID uuid.UUID, lo
 		return nil, fmt.Errorf("authz: membership: %w", err)
 	}
 	return &m, nil
+}
+
+// LockedRole returns the caller's active role with the membership row locked for the rest of
+// the transaction; non-members (and members of a deleted dormitory) get 404.
+func LockedRole(ctx context.Context, tx db.Querier, dormitoryID, userID uuid.UUID) (string, error) {
+	m, err := lookup(ctx, tx, dormitoryID, userID, true)
+	if err != nil {
+		return "", err
+	}
+	if m == nil {
+		return "", apierror.ErrNotFound
+	}
+	return m.Role, nil
+}
+
+const lastRoleQuery = `
+	SELECT role FROM dormitory_members
+	WHERE dormitory_id = $1 AND user_id = $2
+	ORDER BY joined_at DESC
+	LIMIT 1
+	FOR SHARE`
+
+// LastRole returns the role of the user's latest membership in the dormitory, current or former
+// (locked for the transaction), and "" when they were never a member. Rank rules about another
+// user use it, so leaving or being banned does not lower someone's rank (T-72).
+func LastRole(ctx context.Context, tx db.Querier, dormitoryID, userID uuid.UUID) (string, error) {
+	var role string
+	err := tx.QueryRow(ctx, lastRoleQuery, dormitoryID, userID).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("authz: last role: %w", err)
+	}
+	return role, nil
 }
 
 // Require returns the membership when the caller has at least minRole. Non-members get

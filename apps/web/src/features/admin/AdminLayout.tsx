@@ -14,6 +14,7 @@ import { cn } from "@/lib/cn";
 const TABS: Array<{ path: string; key: string; min: Role }> = [
   { path: "menus", key: "admin.menus.title", min: "moderator" },
   { path: "categories", key: "admin.categories.title", min: "moderator" },
+  { path: "reports", key: "admin.reports.title", min: "moderator" },
   { path: "members", key: "admin.members.title", min: "moderator" },
   { path: "invitations", key: "admin.invitations.title", min: "admin" },
   { path: "api-keys", key: "admin.apiKeys.title", min: "admin" },

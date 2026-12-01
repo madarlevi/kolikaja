@@ -33,20 +33,20 @@ KoliKaja is a self-hostable, multi-tenant platform. Each dormitory is a tenant. 
 source of truth; the web app, the Android app and the iOS app use the same versioned REST API (`/api/v1`).
 
 ```
-                 ┌──────────────────────── docker compose ───────────────────────────┐
- Browser ──HTTPS─┤► web (Caddy, non-root)                                            │
- (PWA)           │    ├─ /            static React build                             │
-                 │    ├─ /api/*  ───► api (Go, distroless, non-root) ──► postgres     │
- Android ─HTTPS──┤    ├─ /healthz, /readyz ─► api                     └──► minio      │
- iOS ─────HTTPS──┤    └─ /storage/* ─► minio (presigned POST uploads only)            │
-                 │ migrate (one-shot, same image as api) ──► postgres                 │
- Integrations ───┤ minio-init (one-shot, creates bucket, least-privilege user)        │
- (X-API-Key)     └────────────────────────────────────────────────────────────────────┘
- TLS: terminated by the operator's proxy or by Caddy (operator choice, documented in phase 3).
+                 ┌────────────────── docker compose (T-66) ──────────────────┐
+ Browser ──HTTP(S)┤► kolikaja (Go, distroless, non-root, port 8080)           │
+ (PWA)           │    ├─ /            static React build                     │
+ Android ─HTTP(S)┤    ├─ /api/v1/*    API (photos stored in /data, §8)       │
+ iOS ─────HTTP(S)┤    └─ /healthz, /readyz                                   │
+ Integrations ───┤        │ Unix socket (shared volume)                      │
+ (X-API-Key)     │        ▼                                                  │
+                 │ kolikaja-db (postgres:17-alpine, no network)             │
+                 └───────────────────────────────────────────────────────────┘
+ TLS: terminated by the operator's reverse proxy in front of port 8080 (optional).
 ```
 
 Design goals, in order: security and tenant isolation, low resource use (single small VM), maintainability,
-user experience. No microservices: one API process, one database, one object store.
+user experience. No microservices: one API process and one database; files (photos, keys) live in the data volume.
 
 **Repositories (D-06).** This repository (madarlevi/kolikaja) holds the API, the web app, the deployment,
 the documentation and the contract. The Android app is developed in madarlevi/kolikaja-android and the iOS
@@ -126,12 +126,10 @@ There are no default secrets anywhere.
 | `REFRESH_TOKEN_TTL` | no | `720h` (30 days) | idle lifetime of each refresh token |
 | `SESSION_MAX_AGE` | no | `2160h` (90 days) | absolute session lifetime |
 | `AUTH_COOKIE_SECURE` | no | `true` | `false` allowed only with `KOLIKAJA_ENV=development` |
-| `S3_ENDPOINT` | yes | – | internal endpoint, e.g. `minio:9000` |
-| `S3_PUBLIC_URL` | yes | – | URL that clients POST uploads to, e.g. `https://kolikaja.example/storage` |
-| `S3_ACCESS_KEY` / `S3_SECRET_KEY` | yes | – | least-privilege MinIO user, never the root user |
-| `S3_BUCKET` | no | `kolikaja-media` | private bucket |
-| `S3_REGION` | no | `us-east-1` | fixed so signing needs no network call |
-| `PHOTO_MAX_BYTES` | no | `10485760` | upper bound 25 MiB (DB check) |
+| `DATA_DIR` | no | `/data` | generated keys and meal photos (`photos/`, §8); the `kolikaja-data` volume |
+| `PHOTO_MAX_BYTES` | no | `10485760` | 1–25 MiB (25 MiB is also the DB check) |
+| `PHOTO_DECODE_MEMORY_MB` | no | `256` | 64–2048; memory budget of concurrent photo decodes (§8, T-72) |
+| `PHOTO_UPLOAD_CONCURRENCY` | no | `4` | 1–64; uploads received or processed at once (§8, T-72) |
 | `CORS_ALLOWED_ORIGINS` | no | empty | cross-origin access is off by default |
 | `TRUSTED_PROXIES` | yes in Compose | empty | CIDRs whose `X-Forwarded-For` is honoured. Compose sets it to the fixed subnet of the `frontend` network; the API uses the right-most address that is not a trusted proxy. When empty in production the API logs a warning, because every client would then share the proxy's IP for rate limits (§11). |
 | `DORMITORY_CREATION` | no | `global_admins` | or `all_users` |
@@ -473,43 +471,48 @@ from storage as soon as a photo is removed. Audit logs are kept `AUDIT_LOG_RETEN
   with the food provider (DISCLAIMER, phase 7).
 
 ## 8. Photo pipeline
-1. `POST …/meals/{id}/photos` with `content_type` and `byte_size`: the API checks membership, sanctions,
-   availability and limits, inserts `meal_photos` (`pending_upload`) and returns a **presigned POST policy**
-   for `incoming/meal-photos/<photoId>`, restricted by policy conditions to that key, the declared content type
-   and `content-length-range` up to the declared size, valid 5 minutes. The client never receives storage
-   credentials; the bucket is private.
-2. The client uploads directly to object storage through `S3_PUBLIC_URL` (multipart form POST). The policy
-   sets `success_action_status=204`, so storage returns no body.
-   **Storage route hardening.** By default the storage endpoint shares the application origin
-   (`/storage/<bucket>`), where the JavaScript-readable CSRF cookie lives, so the reverse proxy exposes as
-   little as possible: only `POST` to exactly `/storage/<bucket>` is forwarded (every other method and path
-   returns 404, so no object reads, listings or MinIO admin paths); `Cookie` and `Authorization` request
-   headers are removed before forwarding; responses get `Content-Security-Policy: sandbox; default-src 'none'`,
-   `X-Content-Type-Options: nosniff` and `Content-Disposition: attachment`. Operators who can run a second host
-   name should set `S3_PUBLIC_URL` to a separate storage origin instead (documented in phase 3).
-3. `POST …/photos/{id}/complete`: the API reads the object with a single size-limited GET (no separate
-   HEAD, so there is no check-then-use gap), re-checks the size, verifies the magic bytes
-   (JPEG, PNG, WebP), reads the header to reject images over 40 megapixels or 10 000 px per side before full
-   decoding (decompression-bomb protection), decodes, applies the EXIF orientation, and **re-encodes** to JPEG
-   (quality 82) at `thumb` 320 px, `medium` 1024 px and `large` 2048 px (longest edge). Re-encoding drops all
-   metadata (EXIF, GPS, XMP). Variants are written to `meal-photos/<dormitoryId>/<photoId>/<variant>.jpg`; the
-   incoming object is deleted. Concurrent processing is bounded by a semaphore.
+Meal photos are stored in the API's data volume (`DATA_DIR/photos`); there is no object storage (T-71 replaces the
+earlier MinIO design).
+1. `POST …/meals/{id}/photos` with `multipart/form-data` (one part, `file`). Before reading the body the API checks
+   membership, suspension, the dormitory's photo switch, an active `photo_upload_block` sanction and the rating
+   window. The body is limited by `http.MaxBytesReader` (`PHOTO_MAX_BYTES`, 10 MiB by default, 413 above it).
+2. The file type is decided by magic bytes (JPEG, PNG, WebP; 415 otherwise). The header is read first and images
+   over 40 megapixels or 20 000 px per side are rejected before full decoding (decompression-bomb protection).
+   Decoding shares a memory budget (`PHOTO_DECODE_MEMORY_MB`, 256 MiB by default): each image is weighted by an
+   upper bound of what its decoder and the scaling allocate (progressive JPEG coefficients, colour conversion,
+   interlaced PNG, WebP), and an image that alone exceeds the budget is refused (T-72). At most
+   `PHOTO_UPLOAD_CONCURRENCY` uploads (4), and 2 per user, are received or processed at once; the body must arrive
+   within 60 s. Twice the large variant stays reserved until encoding ends; operators set `GOMEMLIMIT` to about the
+   budget plus 256 MiB for everything else.
+3. The image is shrunk by area averaging, one source row at a time (no full-size intermediate), the JPEG
+   orientation tag is applied, and it is **re-encoded** to JPEG (quality 82) at `thumb` 400 px,
+   `medium` 1080 px and `large` 2048 px (longest edge, never enlarged). Re-encoding drops all metadata (EXIF,
+   GPS, XMP). Variants are written atomically through `os.Root` to
+   `DATA_DIR/photos/<dormitoryId>/<photoId>/<variant>.jpg`; paths are derived from server IDs only. If the data
+   directory is unusable, uploads and images answer 503 and the rest of the API keeps working.
 4. Images are served by the API (`GET …/photos/{id}/images/{variant}`) after the membership check, with
-   `Cache-Control: private, max-age=31536000, immutable` and an ETag. No public or presigned GET URLs are used,
-   so photos of private dormitories never leak through shareable links.
-Avatars use the same pipeline (`incoming/avatars/<id>`, square crops `small` 128 px and `medium` 512 px) and are
-visible to users who share an active dormitory with the owner. Object keys are always derived from server IDs.
-When a photo with an open report is deleted by its author, it disappears for members at once, but its
-`large` variant is kept as evidence until the report is resolved and is deleted afterwards.
-A bucket lifecycle rule expires `incoming/` after one day as a backstop to the cleanup job.
+   `Cache-Control: private, max-age=31536000, immutable` and an ETag. No public URLs are used, so photos of private
+   dormitories never leak through shareable links. API keys cannot read images.
+5. **Review (T-71).** A new photo is in `trial`. It is the cover for its uploader and for a stable sample of members
+   (hash of viewer and photo: 20 %, 40 % when the uploader has at least 10 approved photos in the dormitory) until
+   it has 5 votes; it is then `approved` at 60 % likes or more, otherwise `declined`. The cover for everyone else
+   is the best approved photo: Wilson lower bound of the like ratio, then resolution (capped at 1080 px), then
+   freshness (`internal/photos/review.go`). A user photo always wins over the internet photo (§8a / T-69). Three
+   declined or moderator-removed photos in a row give an automatic 30-day `photo_upload_block` sanction.
+When a photo with an open report is deleted, it disappears for members at once, but its `large` variant is kept as
+evidence until the report is resolved and is deleted afterwards.
 The iOS and Android apps downscale and convert to JPEG before upload (HEIC is not accepted by the server).
+Avatars keep the contract's older upload schema and are not built yet.
 
 ## 9. Notifications and announcements
 - In-app only. Kinds: `comment.created` (earlier commenters of the same meal, grouped per meal while unread),
   `announcement.published` (priority `important`, every active member with announcement notifications on),
   `moderation.*` (content removed, sanction applied or lifted, report resolved), `membership.role_changed`,
   `membership.admin_assigned` (global administrator promoted a member), `account.password_reset_issued`
-  (to the account owner) and `admin.oversight` (to all other global administrators on sensitive admin actions).
+  (to the account owner), `admin.oversight` (to all other global administrators on sensitive admin actions),
+  `moderation.report_created` (to the dormitory's moderators and administrators ranked above the subject, grouped
+  per target, without the reporter's identity) and `photo.approved`, `photo.declined`, `photo.upload_blocked` (to
+  the uploader).
 - Notifications are written in the same transaction as the event. Fan-out uses one `INSERT … SELECT`.
 - Dormitory notifications are listed only while the user is an active member and are deleted on leaving;
   moderation notifications about the user's own account have `dormitory_id = NULL`.
@@ -609,7 +612,7 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
 > **one port**, published as `8080:8080` on all interfaces. `kolikaja-db` (`postgres:17-alpine`) runs with
 > `listen_addresses=` empty and `network_mode: none`: no network and no TCP listener at all, so `trust` authentication applies only to the Unix socket,
 > which the app reaches through the shared `kolikaja-db-socket` volume (`DB_HOST=/run/postgresql` is the default).
-> A TLS reverse proxy in front of the one port is the operator's choice. MinIO is added with the photo pipeline.
+> A TLS reverse proxy in front of the one port is the operator's choice. Photos are stored in the data volume (T-71); there is no object storage.
 > The `secrets-init` and `migrate` services of session 3 (T-46), the `.env` + `gen-secrets.sh` flow and the
 > separate Caddy `web` service described below are replaced.
 > **Images (T-64):** GitHub Actions publishes one multi-platform image (`linux/amd64`, `linux/arm64`),
@@ -618,7 +621,7 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
 > pulls (`:latest`; the operator edits the tag to pin a version), so an installation needs nothing but that file;
 > `docker-compose.build.yml` builds from the repository (CI and modified versions).
 
-Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
+*Original phase 1 design, superseded by T-66 and T-71 (kept for history):* Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
 question in §18), `minio-init` (one-shot: bucket, lifecycle rule, least-privilege user and policy), `migrate`
 (one-shot, API image, `/app/migrate up`), `api` (depends on healthy postgres and minio and on migrate
 having completed; distroless static `nonroot` image, read-only root filesystem, `HEALTHCHECK` via
@@ -702,10 +705,9 @@ Compose environment variables locally. The Docker image and the Compose stack we
 job (D-08) on PR #3: https://github.com/madarlevi/kolikaja/actions/runs/46150503881.
 
 Open questions (also listed in `docs/PROGRESS.md`):
-1. **MinIO distribution**: the availability and license terms of maintained MinIO server images must be checked
-   in phase 3. The API uses only the S3 API, so another S3-compatible server can replace MinIO if needed.
+1. ~~MinIO distribution~~: resolved by T-71, photos are stored in the data volume and no object storage is used.
 2. **Android application ID** `io.github.madarlevi.kolikaja` is tracked in madarlevi/kolikaja-android.
-3. Presigned POST through the `/storage` path of the reverse proxy must be verified at runtime (phase 3).
+3. ~~Presigned POST through `/storage`~~: resolved by T-71 (direct multipart upload to the API).
 
 ## 19. Continuous integration, releases and security gates
 - `.github/workflows/ci.yml` runs on pushes to `main`, on pull requests, weekly and on demand. A `detect` job

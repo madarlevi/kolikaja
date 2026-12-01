@@ -14,9 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"io"
 	"log/slog"
 	"math/big"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -139,23 +143,31 @@ func SetupFresh(cfgOverride func(*config.Config)) (*Env, error) {
 	if _, err := rand.Read(secret); err != nil {
 		return nil, err
 	}
+	// Photos are stored in DATA_DIR; each test package gets its own temporary directory.
+	dataDir, err := os.MkdirTemp("", "kolikaja-test-data-")
+	if err != nil {
+		return nil, err
+	}
 	cfg := config.Config{
-		Env:                  "development",
-		HTTPAddr:             ":0",
-		PublicBaseURL:        "http://kolikaja.test",
-		DatabaseURL:          dsn,
-		DBMaxConns:           10,
-		DBStatementTimeout:   5 * time.Second,
-		JWTSecret:            []byte(hex.EncodeToString(secret)),
-		AccessTokenTTL:       10 * time.Minute,
-		RefreshTokenTTL:      720 * time.Hour,
-		SessionMaxAge:        2160 * time.Hour,
-		DormitoryCreation:    "global_admins",
-		InstanceName:         "KoliKaja test",
-		SourceCodeURL:        "https://github.com/madarlevi/kolikaja",
-		LogLevel:             slog.LevelError,
-		Argon2MaxConcurrency: 8,
-		PhotoMaxBytes:        10 << 20,
+		Env:                    "development",
+		HTTPAddr:               ":0",
+		PublicBaseURL:          "http://kolikaja.test",
+		DatabaseURL:            dsn,
+		DBMaxConns:             10,
+		DBStatementTimeout:     5 * time.Second,
+		JWTSecret:              []byte(hex.EncodeToString(secret)),
+		AccessTokenTTL:         10 * time.Minute,
+		RefreshTokenTTL:        720 * time.Hour,
+		SessionMaxAge:          2160 * time.Hour,
+		DormitoryCreation:      "global_admins",
+		InstanceName:           "KoliKaja test",
+		SourceCodeURL:          "https://github.com/madarlevi/kolikaja",
+		LogLevel:               slog.LevelError,
+		Argon2MaxConcurrency:   8,
+		PhotoMaxBytes:          10 << 20,
+		PhotoDecodeMemory:      256 << 20,
+		PhotoUploadConcurrency: 4,
+		DataDir:                dataDir,
 	}
 	if cfgOverride != nil {
 		cfgOverride(&cfg)
@@ -208,6 +220,9 @@ func run(m *testing.M, env **Env, setup func(func(*config.Config)) (*Env, error)
 	code := m.Run()
 	if e != nil {
 		e.Pool.Close()
+		if strings.Contains(e.Config.DataDir, "kolikaja-test-data-") {
+			_ = os.RemoveAll(e.Config.DataDir)
+		}
 	}
 	os.Exit(code)
 }
@@ -314,6 +329,8 @@ func (e *Env) Do(t *testing.T, method, path, token string, body any, opts ...Req
 		switch b := body.(type) {
 		case string:
 			rd = strings.NewReader(b)
+		case io.Reader:
+			rd = b
 		default:
 			raw, err := json.Marshal(b)
 			if err != nil {
@@ -565,4 +582,63 @@ func (e *Env) NewInvitation(t *testing.T, dormitoryID uuid.UUID, admin User) (uu
 	}
 	res.Decode(t, &out)
 	return out.Invitation.ID, out.Code
+}
+
+// JPEG returns a generated w×h JPEG (never a real photo).
+func JPEG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			img.Set(x, y, color.RGBA{uint8(x), uint8(y), 128, 255})
+		}
+	}
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: 90}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+// Multipart returns a multipart/form-data body with one file part and the option that sets its
+// Content-Type.
+func Multipart(t *testing.T, field string, data []byte) (string, RequestOption) {
+	t.Helper()
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	part, err := w.CreateFormFile(field, "photo.jpg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return buf.String(), WithHeader("Content-Type", w.FormDataContentType())
+}
+
+// Upload uploads data as a photo of the meal through the API.
+func (e *Env) Upload(t *testing.T, token string, dormitoryID, mealID uuid.UUID, data []byte, opts ...RequestOption) Response {
+	t.Helper()
+	body, ct := Multipart(t, "file", data)
+	return e.Do(t, http.MethodPost, V1+"/dormitories/"+dormitoryID.String()+"/meals/"+mealID.String()+"/photos", token, body,
+		append([]RequestOption{ct}, opts...)...)
+}
+
+// InsertPhoto inserts a ready photo row (without image files) in the given review state, created
+// at the given time; for approved and declined photos the decision is at the same time.
+func (e *Env) InsertPhoto(t *testing.T, dormitoryID, mealID uuid.UUID, uploader User, state string, at time.Time) uuid.UUID {
+	t.Helper()
+	id := uuid.Must(uuid.NewV7())
+	var decided *time.Time
+	if state != "trial" {
+		decided = &at
+	}
+	e.Exec(t, `INSERT INTO meal_photos (id, dormitory_id, meal_id, user_id, status, declared_content_type, declared_size_bytes,
+		upload_expires_at, width, height, stored_size_bytes, created_at, processed_at, review_state, decided_at)
+		VALUES ($1, $2, $3, $4, 'ready', 'image/jpeg', 1000, $5, 1600, 1200, 1000, $5, $5, $6, $7)`,
+		id, dormitoryID, mealID, uploader.ID, at, state, decided)
+	return id
 }

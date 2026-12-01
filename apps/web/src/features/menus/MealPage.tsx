@@ -16,6 +16,8 @@ import { StatsLine } from "./MealCard";
 import { MealImage, StockAttribution, usableStockPhoto, type MealImageStatus } from "./MealImage";
 import { useMeal, useRateMeal, useRecommendMeal, type MealDetail, type RatingValue, type Recommendation } from "./queries";
 import { RATING_VALUES, RatingControl } from "./RatingControl";
+import { CoverPanel, PhotoGallery, useCanUpload } from "@/features/photos/PhotoSection";
+import { UploadPhoto } from "@/features/photos/UploadPhoto";
 
 export function MealPage() {
   const { t } = useTranslation();
@@ -83,84 +85,89 @@ function MealDetailView({ meal, dormitoryId }: { meal: MealDetail; dormitoryId: 
   const closedReason = closed ? t("rating.closed") : t("rating.notYet");
   const stockPhoto = usableStockPhoto(meal.stock_photo);
   const [imageStatus, setImageStatus] = useState<MealImageStatus>("loading");
+  const canUpload = useCanUpload(dormitoryId, meal);
 
   return (
-    <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-      <div>
-        <div className="relative aspect-[3/4] w-full overflow-hidden rounded-card bg-raised">
-          <MealImage meal={meal} variant="detail" onStatus={setImageStatus} />
-        </div>
-        {meal.cover_photo === null && stockPhoto !== null && imageStatus === "loaded" && <StockAttribution photo={stockPhoto} />}
-      </div>
-
-      <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <div>
-          <PageTitle title={meal.name}>{meal.name}</PageTitle>
-          <p className="-mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
-            {meal.category && <Badge>{meal.category.name}</Badge>}
-            <span className="first-letter:uppercase">{formatDay(meal.menu.menu_date, i18n.language)}</span>
-            <span>· {t(`menu.period.${meal.menu.meal_period}`)}</span>
-            {meal.menu.status === "draft" && <Badge tone="danger">{t("menu.status.draft")}</Badge>}
-          </p>
-          {meal.description && <p className="mt-3">{meal.description}</p>}
+          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-card bg-raised">
+            <MealImage meal={meal} variant="detail" onStatus={setImageStatus} />
+          </div>
+          {meal.cover_photo === null && stockPhoto !== null && imageStatus === "loaded" && <StockAttribution photo={stockPhoto} />}
+          <CoverPanel dormitoryId={dormitoryId} meal={meal} />
         </div>
-
-        <Card as="section">
-          <h2 className="mb-3 font-semibold">{t("rating.title")}</h2>
-          <RatingControl value={meal.my_rating as RatingValue | null} onChange={onRate} disabled={!meal.rating_open} disabledReason={closedReason} />
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-            {meal.my_rating !== null && meal.rating_open && (
-              <Button variant="ghost" className="px-2 text-sm" onClick={() => onRate(null)}>
-                {t("rating.remove")}
+  
+        <div className="flex flex-col gap-5">
+          <div>
+            <PageTitle title={meal.name}>{meal.name}</PageTitle>
+            <p className="-mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+              {meal.category && <Badge>{meal.category.name}</Badge>}
+              <span className="first-letter:uppercase">{formatDay(meal.menu.menu_date, i18n.language)}</span>
+              <span>· {t(`menu.period.${meal.menu.meal_period}`)}</span>
+              {meal.menu.status === "draft" && <Badge tone="danger">{t("menu.status.draft")}</Badge>}
+            </p>
+            {meal.description && <p className="mt-3">{meal.description}</p>}
+          </div>
+  
+          <Card as="section">
+            <h2 className="mb-3 font-semibold">{t("rating.title")}</h2>
+            <RatingControl value={meal.my_rating as RatingValue | null} onChange={onRate} disabled={!meal.rating_open} disabledReason={closedReason} />
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              {meal.my_rating !== null && meal.rating_open && (
+                <Button variant="ghost" className="px-2 text-sm" onClick={() => onRate(null)}>
+                  {t("rating.remove")}
+                </Button>
+              )}
+              {meal.rating_open && meal.rating_closes_at && (
+                <span className="text-xs text-muted">{t("rating.closesAt", { date: formatDateTime(meal.rating_closes_at, i18n.language) })}</span>
+              )}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={t("recommend.title")}>
+              <Button
+                aria-pressed={meal.my_recommendation === "recommended"}
+                disabled={!meal.rating_open}
+                onClick={() => onRecommend("recommended")}
+                className={cn(meal.my_recommendation === "recommended" && "border-rating-5 bg-raised text-rating-5")}
+                icon={<ThumbsUp size={18} aria-hidden="true" />}
+              >
+                {t("recommend.yes")}
               </Button>
+              <Button
+                aria-pressed={meal.my_recommendation === "not_recommended"}
+                disabled={!meal.rating_open}
+                onClick={() => onRecommend("not_recommended")}
+                className={cn(meal.my_recommendation === "not_recommended" && "border-rating-1 bg-raised text-rating-1")}
+                icon={<ThumbsDown size={18} aria-hidden="true" />}
+              >
+                {t("recommend.no")}
+              </Button>
+            </div>
+          </Card>
+  
+          <StatsCard stats={meal.stats} />
+  
+          <Card as="section">
+            <h2 className="mb-2 font-semibold">{t("meal.allergens")}</h2>
+            {meal.allergens === null ? (
+              <p className="text-sm text-muted">{t("meal.allergensUnknown")}</p>
+            ) : meal.allergens.length === 0 ? (
+              <p className="text-sm">{t("meal.allergensNone")}</p>
+            ) : (
+              <ul className="flex flex-wrap gap-2">
+                {meal.allergens.map((a) => (
+                  <li key={a}>
+                    <Badge>{t(`allergen.${a}`)}</Badge>
+                  </li>
+                ))}
+              </ul>
             )}
-            {meal.rating_open && meal.rating_closes_at && (
-              <span className="text-xs text-muted">{t("rating.closesAt", { date: formatDateTime(meal.rating_closes_at, i18n.language) })}</span>
-            )}
-          </div>
-          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label={t("recommend.title")}>
-            <Button
-              aria-pressed={meal.my_recommendation === "recommended"}
-              disabled={!meal.rating_open}
-              onClick={() => onRecommend("recommended")}
-              className={cn(meal.my_recommendation === "recommended" && "border-rating-5 bg-raised text-rating-5")}
-              icon={<ThumbsUp size={18} aria-hidden="true" />}
-            >
-              {t("recommend.yes")}
-            </Button>
-            <Button
-              aria-pressed={meal.my_recommendation === "not_recommended"}
-              disabled={!meal.rating_open}
-              onClick={() => onRecommend("not_recommended")}
-              className={cn(meal.my_recommendation === "not_recommended" && "border-rating-1 bg-raised text-rating-1")}
-              icon={<ThumbsDown size={18} aria-hidden="true" />}
-            >
-              {t("recommend.no")}
-            </Button>
-          </div>
-        </Card>
-
-        <StatsCard stats={meal.stats} />
-
-        <Card as="section">
-          <h2 className="mb-2 font-semibold">{t("meal.allergens")}</h2>
-          {meal.allergens === null ? (
-            <p className="text-sm text-muted">{t("meal.allergensUnknown")}</p>
-          ) : meal.allergens.length === 0 ? (
-            <p className="text-sm">{t("meal.allergensNone")}</p>
-          ) : (
-            <ul className="flex flex-wrap gap-2">
-              {meal.allergens.map((a) => (
-                <li key={a}>
-                  <Badge>{t(`allergen.${a}`)}</Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-          {meal.allergen_note && <p className="mt-2 text-sm">{meal.allergen_note}</p>}
-          <p className="mt-3 text-xs text-muted">{t("meal.allergenNotice")}</p>
-        </Card>
+            {meal.allergen_note && <p className="mt-2 text-sm">{meal.allergen_note}</p>}
+            <p className="mt-3 text-xs text-muted">{t("meal.allergenNotice")}</p>
+          </Card>
+        </div>
       </div>
+      <PhotoGallery dormitoryId={dormitoryId} meal={meal} upload={canUpload ? <UploadPhoto dormitoryId={dormitoryId} mealId={meal.id} /> : null} />
     </div>
   );
 }

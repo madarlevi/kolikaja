@@ -10,7 +10,7 @@ modules below. The full licence texts are shipped in the API container image und
 from the modules that are actually linked).
 
 This list was compiled from `go list -deps ./cmd/...` and the licence files in the module cache
-on 2026-11-28. Update it whenever `apps/api/go.mod` changes. This is a list of notices, not legal
+on 2026-11-28 (updated 2026-12-01). Update it whenever `apps/api/go.mod` changes. This is a list of notices, not legal
 advice.
 
 ## Go modules linked into the API binaries
@@ -26,7 +26,10 @@ advice.
 | github.com/jackc/pgpassfile | v1.0.0 | MIT | https://github.com/jackc/pgpassfile |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | MIT | https://github.com/jackc/pgservicefile |
 | github.com/jackc/puddle/v2 | v2.2.3 | MIT | https://github.com/jackc/puddle |
+| github.com/kr/text | v0.2.0 (indirect, not linked into the binaries) | MIT | https://github.com/kr/text |
+| github.com/rogpeppe/go-internal | v1.16.0 (indirect, not linked into the binaries) | BSD-3-Clause | https://github.com/rogpeppe/go-internal |
 | golang.org/x/crypto | v0.59.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/crypto |
+| golang.org/x/image | v0.48.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/image |
 | golang.org/x/text | v0.44.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/text |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/sync |
 | golang.org/x/sys | v0.50.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/sys |
