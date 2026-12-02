@@ -536,6 +536,10 @@ contract 0.4.0. Branch `feat/stock-photos`.
   moderators still search, cached repeats free), download tracking for automatic picks; web tests for the Unsplash
   credit (hu and en) and the budget message. Local: gofmt, vet, `go test ./...`, all DB tests, golangci-lint 0 issues,
   web lint, typecheck, 102 tests, build.
+- [x] PR #24, CI run https://github.com/madarlevi/kolikaja/actions/runs/46957782994: PASS, all checks. Release v0.6.2 (tag on b4f0cb8,
+  run https://github.com/madarlevi/kolikaja/actions/runs/46958782781), GHCR `0.6.2` = `latest`. Deployed on the
+  maintainer's server (backup `backups/pre-v0.6.2-*.dump`): healthy, schema 19, `/meta` reports v0.6.2, the served web
+  bundle contains the new Unsplash credit strings. Android 0.6.1 released (signed APK, same certificate).
 - [ ] Android Round 3 (kolikaja-android feat/round3): week strip, date picker, one day per screen, hidden periods,
   comments, admin panel, photo picker. Needs the v0.6.0 contract release before its CI can build it.
 
