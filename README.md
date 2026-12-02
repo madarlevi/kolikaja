@@ -3,7 +3,7 @@
 
 # KoliKaja
 
-**Website: [madarlevi.github.io/kolikaja](https://madarlevi.github.io/kolikaja/)**
+**Website: [madarlevi.github.io/kolikaja](https://madarlevi.github.io/kolikaja/)** (GitHub Pages) · mirror on GitLab Pages: [madarlevi.gitlab.io/kolikaja](https://madarlevi.gitlab.io/kolikaja/)
 
 KoliKaja is a self-hostable menu and community rating platform for dormitories
 (kollégiumok). Residents see today's and this week's menu of their dormitory and rate each
