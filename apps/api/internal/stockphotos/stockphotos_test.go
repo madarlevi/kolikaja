@@ -6,6 +6,7 @@ package stockphotos
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -35,7 +36,7 @@ func TestKey(t *testing.T) {
 
 func TestBudget(t *testing.T) {
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
-	b := newBudget(2, func() time.Time { return now })
+	b := newBudget(4, func() time.Time { return now })
 	for i := 0; i < 2; i++ {
 		if ok, _ := b.take(); !ok {
 			t.Fatalf("take %d refused", i)
@@ -43,7 +44,7 @@ func TestBudget(t *testing.T) {
 	}
 	ok, wait := b.take()
 	if ok || wait < 30*time.Minute {
-		t.Fatalf("empty budget: ok=%v wait=%v", ok, wait)
+		t.Fatalf("empty background half: ok=%v wait=%v", ok, wait)
 	}
 	now = now.Add(31 * time.Minute) // 2 per hour = one every 30 minutes
 	if ok, _ := b.take(); !ok {
@@ -51,42 +52,51 @@ func TestBudget(t *testing.T) {
 	}
 }
 
-func TestModeratorShare(t *testing.T) {
+func TestModeratorReserve(t *testing.T) {
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
-	b := newBudget(10, func() time.Time { return now })
+	clock := func() time.Time { return now }
+
+	// The background search used up its half: moderators still have their reserve (the
+	// situation after the v0.6.1 re-search, which locked moderators out before).
+	b := newBudget(10, clock)
+	for {
+		if ok, _ := b.take(); !ok {
+			break
+		}
+	}
 	for i := 0; i < 5; i++ {
+		if ok, _ := b.takeModerator(); !ok {
+			t.Fatalf("moderator take %d refused after background work", i)
+		}
+	}
+	if ok, wait := b.takeModerator(); ok || wait <= 0 {
+		t.Fatalf("the whole budget was exceeded: ok=%v wait=%v", ok, wait)
+	}
+
+	// Without background work moderators may use the whole budget, and no more.
+	b = newBudget(10, clock)
+	for i := 0; i < 10; i++ {
 		if ok, _ := b.takeModerator(); !ok {
 			t.Fatalf("moderator take %d refused", i)
 		}
 	}
-	if ok, wait := b.takeModerator(); ok || wait <= 0 {
-		t.Fatalf("moderators may use at most half of the budget: ok=%v wait=%v", ok, wait)
-	}
-	for i := 0; i < 5; i++ {
-		if ok, _ := b.take(); !ok {
-			t.Fatalf("the background share was not kept: take %d refused", i)
-		}
-	}
-	if ok, _ := b.take(); ok {
+	if ok, _ := b.takeModerator(); ok {
 		t.Fatal("the whole budget was exceeded")
 	}
-	now = now.Add(25 * time.Minute) // moderators: 5 per hour, so about 2 more
-	for i := 0; i < 2; i++ {
-		if ok, _ := b.takeModerator(); !ok {
-			t.Fatalf("moderator take after refill %d refused", i)
-		}
+	if ok, _ := b.take(); ok {
+		t.Fatal("background took from an empty budget")
 	}
-	if ok, _ := b.takeModerator(); ok {
-		t.Fatal("the moderator share refilled too fast")
+	now = now.Add(13 * time.Minute) // each half refills 5 per hour: one more each after 12 minutes
+	if ok, _ := b.takeModerator(); !ok {
+		t.Fatal("the moderator reserve did not refill")
+	}
+	if ok, _ := b.take(); !ok {
+		t.Fatal("the background half did not refill")
 	}
 
-	// Background work used the whole budget: moderators have to wait too.
-	b = newBudget(10, func() time.Time { return now })
-	for i := 0; i < 10; i++ {
-		b.take()
-	}
-	if ok, wait := b.takeModerator(); ok || wait <= 0 {
-		t.Fatalf("moderator took from an empty budget: ok=%v wait=%v", ok, wait)
+	// An allowance of 1 still gives moderators a request.
+	if ok, _ := newBudget(1, clock).takeModerator(); !ok {
+		t.Fatal("allowance 1: moderator refused")
 	}
 }
 
@@ -276,5 +286,46 @@ func TestBudgetErrorIs429WithRetryAfter(t *testing.T) {
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "90" ||
 		!strings.Contains(rec.Body.String(), `"rate_limited"`) {
 		t.Fatalf("budget error: %d %q %s", rec.Code, rec.Header().Get("Retry-After"), rec.Body.String())
+	}
+}
+
+func TestSearchCache(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	c := newSearchCache()
+	milk := []Photo{{Source: SourceWikimedia, ID: "File:Milk.jpg"}}
+	c.put(SourceWikimedia, "", "milk", milk, now)
+	c.put(SourceWikimedia, "", "nothing", nil, now)
+	if got, ok := c.get(SourceWikimedia, "", "milk", now.Add(59*time.Minute)); !ok || len(got) != 1 {
+		t.Fatalf("cached answer: %v %v", got, ok)
+	}
+	if got, ok := c.get(SourceWikimedia, "", "nothing", now); !ok || len(got) != 0 {
+		t.Errorf("an empty answer is cached too: %v %v", got, ok)
+	}
+	if _, ok := c.get(SourceOpenverse, "", "milk", now); ok {
+		t.Error("answers are per source")
+	}
+	if _, ok := c.get(SourceWikimedia, "hu", "milk", now); ok {
+		t.Error("answers are per language")
+	}
+	if p, ok := c.photo(SourceWikimedia, "File:Milk.jpg", now); !ok || p.ID != "File:Milk.jpg" {
+		t.Errorf("photo from a cached answer: %+v %v", p, ok)
+	}
+	if _, ok := c.photo(SourceOpenverse, "File:Milk.jpg", now); ok {
+		t.Error("photo lookup is per source")
+	}
+	if _, ok := c.get(SourceWikimedia, "", "milk", now.Add(searchCacheTTL)); ok {
+		t.Error("an answer older than an hour was used")
+	}
+	if _, ok := c.photo(SourceWikimedia, "File:Milk.jpg", now.Add(searchCacheTTL)); ok {
+		t.Error("a photo from an expired answer was used")
+	}
+	for i := range searchCacheEntries + 1 {
+		c.put(SourcePexels, "", fmt.Sprint(i), nil, now)
+	}
+	if _, ok := c.get(SourcePexels, "", "0", now); ok {
+		t.Error("the least recently used answer was kept beyond the limit")
+	}
+	if _, ok := c.get(SourcePexels, "", fmt.Sprint(searchCacheEntries), now); !ok {
+		t.Error("the newest answer was dropped")
 	}
 }

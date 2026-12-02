@@ -6,7 +6,7 @@
 // internet photo off. `StockPhotoPanel` is shared with the meal page's photo picker.
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { Schemas } from "@/api/client";
+import { ApiError, type Schemas } from "@/api/client";
 import { Button, SelectField, TextField } from "@/components/ui/controls";
 import { Dialog, useSnackbar } from "@/components/ui/overlay";
 import { LoadingState, useErrorMessage } from "@/components/ui/states";
@@ -74,12 +74,18 @@ export function StockPhotoPanel({
   withAutoNone: boolean;
 }) {
   const { t } = useTranslation();
-  const message = useErrorMessage();
+  const errorMessage = useErrorMessage();
   const snackbar = useSnackbar();
   const loadedSources = useEnabledStockSources(dormitoryId);
   const sources = loadedSources ?? [];
   const [source, setSource] = useState<Source | null>(null);
   const activeSource = source !== null && sources.includes(source) ? source : (sources[0] ?? null);
+  // 429 here means the source's hourly request budget is used up (T-76): say which one and that
+  // another source still works.
+  const message = (error: unknown) =>
+    error instanceof ApiError && error.status === 429 && activeSource
+      ? t("stockPhoto.admin.budget", { source: t(`stockPhoto.source.${activeSource}`) })
+      : errorMessage(error);
   const [input, setInput] = useState(dishName);
   const [term, setTerm] = useState(dishName);
   const [words, setWords] = useState("");

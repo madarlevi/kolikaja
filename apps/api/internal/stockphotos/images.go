@@ -226,7 +226,7 @@ func allowedHostAny(rawURL string) (*url.URL, bool) {
 const (
 	previewCacheBytes       = 16 << 20
 	previewSlots            = 4
-	previewDownloadsPerHour = 600
+	previewDownloadsPerHour = 3000
 )
 
 // previewCache is a least-recently-used cache of re-encoded previews by source and URL, bounded

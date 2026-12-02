@@ -29,54 +29,57 @@ func (b *bucket) wait() time.Duration {
 	return max(time.Duration((1-b.tokens)/b.perSec*float64(time.Second)), time.Second)
 }
 
-// budget is the instance-wide allowance of Unsplash API requests (UNSPLASH_REQUESTS_PER_HOUR).
-// Moderators' searches and choices may use at most half of it, so the background search keeps
-// a reserved share. Image link checks go to images.unsplash.com and do not count: Unsplash
-// limits API requests only.
+// budget is the instance-wide allowance of one source's API requests per hour
+// (<SOURCE>_REQUESTS_PER_HOUR). Half of it is reserved for moderators: background work (the
+// automatic search, checks, download tracking) uses only the other half, so it can never lock
+// moderators out; moderators use their reserve first and then whatever the background half has
+// left. Together they never exceed the hourly allowance (with an allowance of 1, each half gets
+// one request). Image downloads from the sources' image hosts do not count: the sources limit
+// API requests only.
 type budget struct {
 	mu        sync.Mutex
-	total     bucket
+	shared    bucket
 	moderator bucket
 	now       func() time.Time
 }
 
 func newBudget(perHour int, now func() time.Time) *budget {
 	t := now()
+	reserve := max(perHour/2, 1)
 	return &budget{
-		total:     newBucket(float64(perHour), t),
-		moderator: newBucket(max(float64(perHour)/2, 1), t),
+		shared:    newBucket(float64(max(perHour-reserve, 1)), t),
+		moderator: newBucket(float64(reserve), t),
 		now:       now,
 	}
 }
 
-// take uses one request of the whole budget (background work).
+// take uses one request of the background half.
 func (b *budget) take() (bool, time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	now := b.now()
-	b.total.refill(now)
-	b.moderator.refill(now)
-	if b.total.tokens >= 1 {
-		b.total.tokens--
+	b.shared.refill(b.now())
+	if b.shared.tokens >= 1 {
+		b.shared.tokens--
 		return true, 0
 	}
-	return false, b.total.wait()
+	return false, b.shared.wait()
 }
 
-// takeModerator uses one request of the moderators' share (and of the whole budget).
+// takeModerator uses one request of the moderators' reserve, or of the background half when the
+// reserve is used up.
 func (b *budget) takeModerator() (bool, time.Duration) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
-	b.total.refill(now)
+	b.shared.refill(now)
 	b.moderator.refill(now)
 	switch {
-	case b.moderator.tokens < 1:
-		return false, b.moderator.wait()
-	case b.total.tokens < 1:
-		return false, b.total.wait()
+	case b.moderator.tokens >= 1:
+		b.moderator.tokens--
+	case b.shared.tokens >= 1:
+		b.shared.tokens--
+	default:
+		return false, min(b.moderator.wait(), b.shared.wait())
 	}
-	b.moderator.tokens--
-	b.total.tokens--
 	return true, 0
 }

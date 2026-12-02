@@ -151,7 +151,8 @@ export function StockAttribution({ photo, compact = false }: { photo: Schemas["S
   const external = { target: "_blank", rel: "noopener noreferrer" } as const;
   return (
     <p className={cn("text-xs text-muted", compact ? "flex min-w-0 gap-1" : "mt-2 flex flex-wrap gap-1")} data-testid="stock-credit">
-      <span className={shrink}>{t("stockPhoto.photoBy")}</span>{" "}
+      {/* Unsplash asks for exactly "Photo by <author> on Unsplash" (API guidelines, T-76). */}
+      <span className={shrink}>{t(photo.source === "unsplash" ? "stockPhoto.unsplashBefore" : "stockPhoto.photoBy")}</span>{" "}
       {authorHref ? (
         <a href={authorHref} {...external} className={cn(link, compact && "min-w-0 truncate")} title={photo.author_name}>
           {photo.author_name}
@@ -159,7 +160,7 @@ export function StockAttribution({ photo, compact = false }: { photo: Schemas["S
       ) : (
         <span className={cn(compact && "min-w-0 truncate")}>{photo.author_name}</span>
       )}{" "}
-      <span className={shrink}>/</span>{" "}
+      <span className={shrink}>{photo.source === "unsplash" ? t("stockPhoto.unsplashMiddle") : "/"}</span>{" "}
       {pageHref ? (
         <a href={pageHref} {...external} className={cn(link, shrink)}>
           {source}

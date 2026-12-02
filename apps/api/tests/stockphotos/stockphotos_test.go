@@ -9,6 +9,7 @@ package stockphotos_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -177,10 +178,10 @@ func TestWorkerFillsAMissAndMealsShowThePhoto(t *testing.T) {
 			t.Errorf("%s: %+v", name, p)
 		}
 	}
-	// Unsplash asks for download tracking only when a user chooses a photo, not for the
-	// server's automatic picks.
-	if contains(env.Unsplash.Downloads(), "flowgoulash") {
-		t.Error("download_location was called for an automatic pick")
+	// An automatic pick uses the photo as the dish's picture, so it is reported to Unsplash's
+	// download endpoint like a moderator's choice (T-76).
+	if !contains(env.Unsplash.Downloads(), "flowgoulash") {
+		t.Error("download_location was not called for an automatic pick")
 	}
 	if env.Unsplash.KeyLeaked() {
 		t.Error("the access key reached the image host")
@@ -348,7 +349,8 @@ func TestModeratorChoices(t *testing.T) {
 	}
 
 	env.Unsplash.FailAPI(true)
-	res = env.Do(t, http.MethodGet, dorm(k.dorm)+"/stock-photos/search?q=Bableves", k.moderator.Token, nil)
+	// A query not searched before (answers are cached for an hour).
+	res = env.Do(t, http.MethodGet, dorm(k.dorm)+"/stock-photos/search?q=Babgulyás", k.moderator.Token, nil)
 	env.Unsplash.FailAPI(false)
 	if res.Status != 503 || res.ErrorCode() != "service_unavailable" {
 		t.Errorf("Unsplash down: %d %s", res.Status, res.Body)
@@ -468,27 +470,28 @@ func TestTransientFailures(t *testing.T) {
 func TestDownloadTrackingRetry(t *testing.T) {
 	k := newKitchen(t, "Palacsinta")
 	env.Unsplash.AddPhoto("flowpalacsinta", "Márk Balogh")
+	env.Unsplash.AddPhoto("flowpalacsinta2", "Márk Balogh")
 	results("Palacsinta", "flowpalacsinta")
 	k.photos(t)
 	work(t)
-	if contains(env.Unsplash.Downloads(), "flowpalacsinta") {
-		t.Fatal("download tracked for an automatic pick")
+	if contains(env.Unsplash.Downloads(), "flowpalacsinta2") {
+		t.Fatal("download tracked for a photo nobody used")
 	}
 	env.Unsplash.FailDownloads(true)
 	res := env.Do(t, http.MethodPut, dorm(k.dorm)+"/stock-photos", k.moderator.Token,
-		map[string]any{"dish_name": "Palacsinta", "mode": "unsplash", "unsplash_id": "flowpalacsinta"})
+		map[string]any{"dish_name": "Palacsinta", "mode": "unsplash", "unsplash_id": "flowpalacsinta2"})
 	if res.Status != 200 {
 		t.Fatalf("choose while tracking fails: %d %s", res.Status, res.Body)
 	}
 	env.Unsplash.FailDownloads(false)
 	work(t) // not due yet
-	if contains(env.Unsplash.Downloads(), "flowpalacsinta") {
+	if contains(env.Unsplash.Downloads(), "flowpalacsinta2") {
 		t.Fatal("retried before the retry time")
 	}
 	env.Clock.Advance(11 * time.Minute)
 	work(t)
 	env.Clock.Advance(-11 * time.Minute)
-	if !contains(env.Unsplash.Downloads(), "flowpalacsinta") {
+	if !contains(env.Unsplash.Downloads(), "flowpalacsinta2") {
 		t.Error("the failed download tracking was not retried")
 	}
 }
@@ -597,8 +600,9 @@ func TestCleanupAndLastUse(t *testing.T) {
 	}
 }
 
-// The instance-wide request budget stops moderators' searches with 429 + Retry-After once they
-// used their half; the rest stays for the background search.
+// The request budget keeps half for moderators: after the background search used its half,
+// moderators can still search; repeated searches come from the cache; once everything is used,
+// searches answer 429 + Retry-After (T-76).
 func TestRequestBudget(t *testing.T) {
 	k := newKitchen(t, "Krumplifőzelék")
 	env.Unsplash.AddPhoto("flowkrumpli", "Rita Takács")
@@ -607,23 +611,32 @@ func TestRequestBudget(t *testing.T) {
 	small := stockphotos.New(env.Pool, stockphotos.Options{
 		AccessKey: stockphotostest.Key, AppName: "kolikaja", RequestsPerHour: 4, HTTPClient: env.Unsplash.Client(), Now: env.Clock.Now,
 	})
-	p := principal.Principal{UserID: k.moderator.ID}
-	for i := 0; i < 2; i++ {
-		if _, err := small.Search(context.Background(), p, k.dorm, "krumpli", ""); err != nil {
-			t.Fatalf("search %d: %v", i, err)
-		}
-	}
-	_, err := small.Search(context.Background(), p, k.dorm, "krumpli", "")
-	var budget stockphotos.ErrBudget
-	if !errors.As(err, &budget) || budget.RetryAfter < time.Minute {
-		t.Fatalf("third search (the moderators' half is used): %v", err)
-	}
-	// The background search still has its share.
+	// The background search uses its half (2 of 4).
 	k.photos(t)
 	if err := small.RunOnce(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if status(t, k.dorm, "krumplifőzelék") != "auto" {
-		t.Errorf("the background search had no budget left: %s", status(t, k.dorm, "krumplifőzelék"))
+		t.Errorf("the background search had no budget: %s", status(t, k.dorm, "krumplifőzelék"))
 	}
+	p := principal.Principal{UserID: k.moderator.ID}
+	for i := 0; i < 3; i++ { // one request, then twice from the cache
+		if res, err := small.Search(context.Background(), p, k.dorm, "krumpli", ""); err != nil || len(res.Data) != 1 {
+			t.Fatalf("moderator search %d after the background work: %v %+v", i, err, res)
+		}
+	}
+	var budget stockphotos.ErrBudget
+	for i := 0; i < 5; i++ {
+		_, err := small.Search(context.Background(), p, k.dorm, fmt.Sprintf("leves %d", i), "")
+		if errors.As(err, &budget) {
+			if budget.RetryAfter < time.Minute {
+				t.Errorf("Retry-After %v", budget.RetryAfter)
+			}
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Fatal("searches never ran out of the budget of 4 an hour")
 }

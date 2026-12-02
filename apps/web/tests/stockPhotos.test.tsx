@@ -162,7 +162,8 @@ describe("moderator photo dialog", () => {
     ]);
     await userEvent.click(await screen.findByRole("button", { name: "Internetes fotó: Rántott csirke" }));
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText(/Túl sok kérés/)).toBeInTheDocument();
+    // The source's hourly budget is used up: the message names the source and suggests another.
+    expect(await within(dialog).findByText(/keresési kerete erre az órára elfogyott/)).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Ne legyen internetes fotó" }));
     await screen.findByText(/nem jelenik meg internetes fotó/);
     expect(bodies).toEqual([{ dish_name: "Rántott csirke", mode: "none" }]);

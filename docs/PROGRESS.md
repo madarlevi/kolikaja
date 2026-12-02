@@ -522,6 +522,20 @@ contract 0.4.0. Branch `feat/stock-photos`.
   403 for the photo search and for the meal cover. The moderator photo picker was used on the server by the
   maintainer's account (two Wikimedia Commons choices); not driven by the agent.
 - [x] Android v0.6.0 released with the signed APK (kolikaja-android, A-19, A-20).
+
+## Session 13 – Photo picker limits and Unsplash production requirements, v0.6.2 (2026-12-02)
+- [x] Maintainer report: "Túl sok kérés" in the photo picker. Server log: 13 × 429 on `searchStockPhotos`. Causes: the
+  T-75 re-search used the whole Unsplash and Openverse budgets, which moderators shared; the per-user limits (20/hour
+  for search and choose, 120 previews/hour with up to 30 previews per search) allowed only a few searches an hour.
+  Immediate relief: API container restarted (budgets are in memory).
+- [x] T-76: moderator reserve in every source budget, search answers cached for an hour (choosing from a cached answer
+  costs nothing), per-user limits 300/hour (`stock-photos`) and 3000/hour (`stock-preview`), preview downloads
+  3000/hour; automatic Unsplash picks reported to the download endpoint; Unsplash credit "Photo by <name> on Unsplash"
+  (web; Android 0.6.1); the picker names the source whose allowance is used up. Contract 0.6.2 (version only).
+- [x] Tests: `TestBudget`, `TestModeratorReserve`, `TestSearchCache`, `TestRequestBudget` (background half used,
+  moderators still search, cached repeats free), download tracking for automatic picks; web tests for the Unsplash
+  credit (hu and en) and the budget message. Local: gofmt, vet, `go test ./...`, all DB tests, golangci-lint 0 issues,
+  web lint, typecheck, 102 tests, build.
 - [ ] Android Round 3 (kolikaja-android feat/round3): week strip, date picker, one day per screen, hidden periods,
   comments, admin panel, photo picker. Needs the v0.6.0 contract release before its CI can build it.
 

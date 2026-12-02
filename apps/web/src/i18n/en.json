@@ -503,6 +503,8 @@
     },
     "byline": "Photo: {{author}} / {{source}}",
     "photoBy": "Photo:",
+    "unsplashBefore": "Photo by",
+    "unsplashMiddle": "on",
     "setting": {
       "label": "Internet photos instead of the dish image when there is no user photo",
       "hint": "The server sends dish names (and moderators' search words) to the selected photo sources. Unsplash images are loaded by visitors' browsers directly from Unsplash; images of the other sources are copied and served by this server, so visitors' IP addresses do not reach them.",
@@ -532,6 +534,7 @@
       "wordsHint": "Fixes a bad match, for example for the dish \"Tej\": milk glass. Saved empty, the built-in translation is used.",
       "wordsSave": "Save search words",
       "wordsSaved": "Search words saved, the server is looking for a new photo.",
+      "budget": "The hourly search allowance of {{source}} is used up. Choose another source or try again later.",
       "noSources": "No internet photo source is enabled. An administrator can turn one on in the dormitory settings."
     },
     "source": {
