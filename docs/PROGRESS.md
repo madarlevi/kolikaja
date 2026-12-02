@@ -509,6 +509,19 @@ contract 0.4.0. Branch `feat/stock-photos`.
 - [x] Live test found that the Round 1 automatic photos (Hungarian Unsplash searches, for example "Tej") stayed:
   migration 0019 sends them back to the search (T-75), release v0.6.1. Migration test
   `TestMigration0019ResearchesOldPicks`.
+- [x] PR #22, CI run https://github.com/madarlevi/kolikaja/actions/runs/46950228306: PASS, all checks. Release v0.6.1
+  (tag on 8cdbded, run https://github.com/madarlevi/kolikaja/actions/runs/46951812469): `openapi-v0.6.1.yaml` and the
+  GHCR image `0.6.1` = `latest`; Images on `main` https://github.com/madarlevi/kolikaja/actions/runs/46951689939.
+- [x] Deployed v0.6.1 on the maintainer's server (backup `backups/pre-v0.6.1-*.dump` first): schema version 19,
+  healthy. Before: 44 automatic Unsplash picks. About a minute after the start: 10 Wikimedia Commons, 5 Openverse and
+  6 Unsplash picks from the new search, 26 still queued (the background search works within the source budgets);
+  moderators' choices kept.
+- [x] Live test on https://kolikaja.madarlevii.duckdns.org with a new member account in Szent Benedek Balatonfüred
+  (v0.6.0): week view for the current, previous and next week; hidden meal periods saved and restored; comment
+  created, edited (`edited_at` set), listed and deleted; licence credit and link on internet photos; a member gets
+  403 for the photo search and for the meal cover. The moderator photo picker was used on the server by the
+  maintainer's account (two Wikimedia Commons choices); not driven by the agent.
+- [x] Android v0.6.0 released with the signed APK (kolikaja-android, A-19, A-20).
 - [ ] Android Round 3 (kolikaja-android feat/round3): week strip, date picker, one day per screen, hidden periods,
   comments, admin panel, photo picker. Needs the v0.6.0 contract release before its CI can build it.
 
