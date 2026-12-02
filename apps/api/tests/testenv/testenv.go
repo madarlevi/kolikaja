@@ -79,7 +79,9 @@ type Env struct {
 	// Operator is the first administrator created by the first-run setup (empty for SetupFresh).
 	Operator User
 	// Stock and Unsplash are set when the test package enables internet photos by setting
-	// Config.UnsplashAccessKey (any value): the service then talks to the fake Unsplash.
+	// Config.UnsplashAccessKey (any value) or Config.StockPhotoSources: the service then talks
+	// to the fake Unsplash and Wikimedia Commons. Without StockPhotoSources only Unsplash is
+	// offered.
 	Stock    *stockphotos.Service
 	Unsplash *stockphotostest.Fake
 }
@@ -178,7 +180,7 @@ func SetupFresh(cfgOverride func(*config.Config)) (*Env, error) {
 		stock *stockphotos.Service
 		fake  *stockphotostest.Fake
 	)
-	if cfg.UnsplashAccessKey != "" {
+	if cfg.UnsplashAccessKey != "" || len(cfg.StockPhotoSources) > 0 {
 		fake = stockphotostest.New()
 		cfg.UnsplashAccessKey = stockphotostest.Key
 		if cfg.UnsplashAppName == "" {
@@ -189,6 +191,7 @@ func SetupFresh(cfgOverride func(*config.Config)) (*Env, error) {
 		}
 		stock = stockphotos.New(pool, stockphotos.Options{
 			AccessKey: cfg.UnsplashAccessKey, AppName: cfg.UnsplashAppName, RequestsPerHour: cfg.UnsplashRequestsPerHour,
+			Sources: cfg.StockPhotoSources, DataDir: cfg.DataDir, UserAgent: "KoliKaja/test (+" + cfg.SourceCodeURL + ")",
 			HTTPClient: fake.Client(), Now: clock.Now, Logger: logger,
 		})
 	}
@@ -219,6 +222,7 @@ func run(m *testing.M, env **Env, setup func(func(*config.Config)) (*Env, error)
 	*env = e
 	code := m.Run()
 	if e != nil {
+		_ = e.Stock.Close()
 		e.Pool.Close()
 		if strings.Contains(e.Config.DataDir, "kolikaja-test-data-") {
 			_ = os.RemoveAll(e.Config.DataDir)

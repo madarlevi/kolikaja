@@ -65,9 +65,10 @@ func TestAuthz_CreateReport(t *testing.T) {
 	_, stockMeal := env.NewMenu(t, m.dorm, env.Today().AddDate(0, 0, -1), "lunch", "published")
 	env.Exec(t, `UPDATE meals SET name = 'Riport teszt étel' WHERE id = $1`, stockMeal)
 	env.Exec(t, `INSERT INTO stock_photos (dormitory_id, name_key, display_name, status, unsplash_id, image_url, thumb_url, width, height,
-		author_name, author_username, photo_page_url, last_used_at)
+		author_name, author_username, photo_page_url, last_used_at, source_id, license_name)
 		VALUES ($1, 'riport teszt étel', 'Riport teszt étel', 'chosen', 'reportphoto', 'https://images.unsplash.com/photo-report',
-		'https://images.unsplash.com/photo-report?w=400', 1080, 720, 'Anna Kovács', 'annak', 'https://unsplash.com/photos/reportphoto', now())`, m.dorm)
+		'https://images.unsplash.com/photo-report?w=400', 1080, 720, 'Anna Kovács', 'annak', 'https://unsplash.com/photos/reportphoto', now(),
+		'reportphoto', 'Unsplash License')`, m.dorm)
 	_, writeKey := keysFor(t, m.dorm, m.admin)
 	suspended := env.NewUser(t)
 	env.AddMember(t, m.dorm, suspended, "member")

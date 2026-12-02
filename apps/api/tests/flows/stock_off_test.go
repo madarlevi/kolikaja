@@ -17,11 +17,15 @@ import (
 func TestStockPhotosOffWithoutKey(t *testing.T) {
 	testenv.Require(t, env)
 	var m struct {
-		StockPhotosAvailable *bool `json:"stock_photos_available"`
+		StockPhotosAvailable *bool     `json:"stock_photos_available"`
+		Sources              *[]string `json:"stock_photo_sources_available"`
 	}
 	env.Do(t, http.MethodGet, testenv.V1+"/meta", "", nil).Decode(t, &m)
 	if m.StockPhotosAvailable == nil || *m.StockPhotosAvailable {
 		t.Fatalf("meta.stock_photos_available: %v", m.StockPhotosAvailable)
+	}
+	if m.Sources == nil || len(*m.Sources) != 0 {
+		t.Fatalf("meta.stock_photo_sources_available: %v", m.Sources)
 	}
 	admin := env.NewUser(t)
 	d := env.NewDormitory(t, admin, "private", "invite_only")

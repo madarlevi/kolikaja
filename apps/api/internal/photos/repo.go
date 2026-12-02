@@ -125,10 +125,11 @@ type mealInfo struct {
 	Timezone         string
 	RatingWindowDays *int
 	PhotosEnabled    bool
+	UploadsEnabled   bool
 }
 
 const mealInfoQuery = `
-	SELECT m.name, n.status, n.menu_date, d.timezone, d.rating_window_days, d.photos_enabled
+	SELECT m.name, n.status, n.menu_date, d.timezone, d.rating_window_days, d.photos_enabled, d.user_photo_uploads_enabled
 	FROM meals m
 	JOIN menus n ON n.id = m.menu_id AND n.dormitory_id = m.dormitory_id AND n.deleted_at IS NULL
 	JOIN dormitories d ON d.id = m.dormitory_id AND d.deleted_at IS NULL
@@ -137,7 +138,7 @@ const mealInfoQuery = `
 func loadMealInfo(ctx context.Context, q db.Querier, dormitoryID, mealID uuid.UUID) (mealInfo, error) {
 	var m mealInfo
 	err := q.QueryRow(ctx, mealInfoQuery, mealID, dormitoryID).Scan(&m.Name, &m.MenuStatus, &m.MenuDate, &m.Timezone,
-		&m.RatingWindowDays, &m.PhotosEnabled)
+		&m.RatingWindowDays, &m.PhotosEnabled, &m.UploadsEnabled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, errNotFound
 	}

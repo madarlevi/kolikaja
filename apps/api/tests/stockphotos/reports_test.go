@@ -28,7 +28,7 @@ func mealID(t *testing.T, d uuid.UUID, name string) uuid.UUID {
 func TestUserPhotoWinsOverInternetPhoto(t *testing.T) {
 	k := newKitchen(t, "Lecsó")
 	env.Unsplash.AddPhoto("lecso1", "Béla Nagy")
-	env.Unsplash.SetResults("Lecsó", "lecso1")
+	results("Lecsó", "lecso1")
 	k.photos(t)
 	work(t)
 	if k.photos(t)["Lecsó"] == nil {
@@ -44,7 +44,7 @@ func TestUserPhotoWinsOverInternetPhoto(t *testing.T) {
 func TestReportedInternetPhotoTurnedOff(t *testing.T) {
 	k := newKitchen(t, "Tökfőzelék")
 	env.Unsplash.AddPhoto("tok1", "Cecília Tóth")
-	env.Unsplash.SetResults("Tökfőzelék", "tok1")
+	results("Tökfőzelék", "tok1")
 	k.photos(t)
 	work(t)
 	if k.photos(t)["Tökfőzelék"] == nil {

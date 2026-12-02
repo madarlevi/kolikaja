@@ -41,12 +41,20 @@ var (
 	colorPattern    = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 )
 
-// ErrNotFound is returned when Unsplash does not know a photo ID (404/410): definitely gone.
-var ErrNotFound = errors.New("stockphotos: unsplash photo not found")
+// License of every Unsplash photo.
+const (
+	unsplashLicense    = "Unsplash License"
+	unsplashLicenseURL = "https://unsplash.com/license"
+)
+
+func ptr[T any](v T) *T { return &v }
+
+// ErrNotFound is returned when a source does not know a photo ID (404/410): definitely gone.
+var ErrNotFound = errors.New("stockphotos: photo not found")
 
 // ErrUnusable is returned when a photo's data or image does not pass the checks: definitely
-// unusable (foreign host, invalid data, not an image).
-var ErrUnusable = errors.New("stockphotos: unsplash photo not usable")
+// unusable (foreign host, invalid data, unaccepted license, not an image).
+var ErrUnusable = errors.New("stockphotos: photo not usable")
 
 // Gone reports whether err means the photo is definitely gone or unusable, as opposed to a
 // transient problem (network, timeout, 5xx, 429) that is retried later.
@@ -56,20 +64,28 @@ func Gone(err error) bool { return errors.Is(err, ErrNotFound) || errors.Is(err,
 type upstreamError struct{ status int }
 
 func (e upstreamError) Error() string {
-	return "stockphotos: unsplash answered " + strconv.Itoa(e.status)
+	return "stockphotos: the source answered " + strconv.Itoa(e.status)
 }
 
-// Photo is a validated Unsplash photo as stored in the dictionary (links without utm parameters).
+// Photo is a validated photo of a source as stored in the dictionary (Unsplash links without
+// utm parameters). For sources other than Unsplash ImageURL and ThumbURL are the source's image
+// links the server downloads from; they are never stored or shown.
 type Photo struct {
+	Source           string
 	ID               string
 	ImageURL         string
 	ThumbURL         string
 	Width, Height    int
 	Color            *string
 	AuthorName       string
-	AuthorUsername   string
+	AuthorUsername   string // Unsplash
+	AuthorURL        string // other sources: the author's or the photo's page
 	PageURL          string
-	DownloadLocation string
+	DownloadLocation string // Unsplash
+	LicenseName      string
+	LicenseURL       *string
+	// Title is the photo's title at the source (only for matching, never stored).
+	Title string
 }
 
 type apiPhoto struct {
@@ -95,6 +111,7 @@ type apiPhoto struct {
 type Client struct {
 	key  string
 	http *http.Client
+	ua   string
 }
 
 // newClient returns a client. hc is only replaced in tests (a transport that answers like
@@ -141,6 +158,9 @@ func (c *Client) apiGet(ctx context.Context, rawURL string, out any) error {
 	}
 	req.Header.Set("Authorization", "Client-ID "+c.key)
 	req.Header.Set("Accept-Version", "v1")
+	if c.ua != "" {
+		req.Header.Set("User-Agent", c.ua)
+	}
 	resp, err := c.http.Do(req) //nolint:gosec // #nosec G704 -- host checked above: api.unsplash.com only.
 	if err != nil {
 		return fmt.Errorf("stockphotos: unsplash request: %w", err)
@@ -162,12 +182,11 @@ func (c *Client) apiGet(ctx context.Context, rawURL string, out any) error {
 }
 
 // Search returns usable photos for query, best first (Unsplash relevance order). lang may be
-// empty. Portrait photos suit the 3:4 meal cards.
+// empty.
 func (c *Client) Search(ctx context.Context, query, lang string, perPage int) ([]Photo, error) {
 	q := url.Values{}
 	q.Set("query", query)
 	q.Set("per_page", strconv.Itoa(perPage))
-	q.Set("orientation", "portrait")
 	q.Set("content_filter", "high")
 	if lang != "" {
 		q.Set("lang", lang)
@@ -203,6 +222,10 @@ func (c *Client) Photo(ctx context.Context, id string) (Photo, error) {
 	return ph, nil
 }
 
+// Image is never used for Unsplash: its photos are loaded from images.unsplash.com (the API
+// guidelines require hotlinking).
+func (c *Client) Image(context.Context, string) ([]byte, error) { return nil, ErrUnusable }
+
 // TrackDownload tells Unsplash that a photo was chosen (required by the API guidelines when
 // an application uses a photo).
 func (c *Client) TrackDownload(ctx context.Context, location string) error {
@@ -224,6 +247,9 @@ func (c *Client) CheckImage(ctx context.Context, rawURL string) error {
 		}
 		if method == http.MethodGet {
 			req.Header.Set("Range", "bytes=0-1023")
+		}
+		if c.ua != "" {
+			req.Header.Set("User-Agent", c.ua)
 		}
 		resp, err := c.http.Do(req) //nolint:gosec // #nosec G704 -- host checked above: images.unsplash.com only.
 		if err != nil {
@@ -271,20 +297,18 @@ func convert(p apiPhoto) (Photo, bool) {
 	if len(page.String()) > maxPageURL {
 		return Photo{}, false
 	}
-	name := strings.TrimSpace(p.User.Name)
+	name := cleanText(p.User.Name, 200)
 	if name == "" || !usernamePattern.MatchString(p.User.Username) {
 		return Photo{}, false
-	}
-	if r := []rune(name); len(r) > 200 {
-		name = string(r[:200])
 	}
 	var color *string
 	if p.Color != nil && colorPattern.MatchString(*p.Color) {
 		color = p.Color
 	}
 	return Photo{
-		ID: p.ID, ImageURL: p.URLs.Regular, ThumbURL: p.URLs.Small, Width: p.Width, Height: p.Height, Color: color,
-		AuthorName: name, AuthorUsername: p.User.Username, PageURL: page.String(), DownloadLocation: p.Links.DownloadLocation,
+		Source: SourceUnsplash, ID: p.ID, ImageURL: p.URLs.Regular, ThumbURL: p.URLs.Small, Width: p.Width, Height: p.Height,
+		Color: color, AuthorName: name, AuthorUsername: p.User.Username, PageURL: page.String(),
+		DownloadLocation: p.Links.DownloadLocation, LicenseName: unsplashLicense, LicenseURL: ptr(unsplashLicenseURL),
 	}, true
 }
 

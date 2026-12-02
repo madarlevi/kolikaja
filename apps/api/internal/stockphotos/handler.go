@@ -7,6 +7,8 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -15,7 +17,7 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/principal"
 )
 
-// Handler exposes searchStockPhotos and setStockPhoto.
+// Handler exposes searchStockPhotos, setStockPhoto, getStockPhotoPreview and getStockImage.
 type Handler struct {
 	svc    *Service
 	logger *slog.Logger
@@ -43,7 +45,7 @@ func (h *Handler) Search(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	out, err := h.svc.Search(r.Context(), p, dormitoryID, r.URL.Query().Get("q"))
+	out, err := h.svc.Search(r.Context(), p, dormitoryID, r.URL.Query().Get("q"), r.URL.Query().Get("source"))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -70,4 +72,57 @@ func (h *Handler) Set(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// Image handles GET /dormitories/{dormitoryId}/stock-images/{imageId}/{variant}. A copy never
+// changes (a new photo gets a new ID): private, immutable, constant ETag.
+func (h *Handler) Image(w http.ResponseWriter, r *http.Request) {
+	p, _ := principal.From(r.Context())
+	dormitoryID, err := httpx.PathUUID(chi.URLParam(r, "dormitoryId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	imageID, err := httpx.PathUUID(chi.URLParam(r, "imageId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	variant := chi.URLParam(r, "variant")
+	f, err := h.svc.Image(r.Context(), p, dormitoryID, imageID, variant)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	defer func() { _ = f.Close() }()
+	hdr := w.Header()
+	hdr.Set("Content-Type", "image/jpeg")
+	hdr.Set("Cache-Control", "private, max-age=31536000, immutable")
+	hdr.Set("ETag", `"`+imageID.String()+"-"+variant+`"`)
+	hdr.Set("X-Content-Type-Options", "nosniff")
+	http.ServeContent(w, r, "", time.Time{}, f)
+}
+
+// Preview handles GET /dormitories/{dormitoryId}/stock-photos/preview.
+func (h *Handler) Preview(w http.ResponseWriter, r *http.Request) {
+	p, _ := principal.From(r.Context())
+	dormitoryID, err := httpx.PathUUID(chi.URLParam(r, "dormitoryId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	q := r.URL.Query()
+	img, err := h.svc.Preview(r.Context(), p, dormitoryID, q.Get("u"), q.Get("e"), q.Get("sig"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	hdr := w.Header()
+	hdr.Set("Content-Type", "image/jpeg")
+	hdr.Set("Content-Length", strconv.Itoa(len(img)))
+	hdr.Set("Cache-Control", "private, max-age=3600")
+	hdr.Set("X-Content-Type-Options", "nosniff")
+	w.WriteHeader(http.StatusOK)
+	// #nosec G705 -- a JPEG re-encoded by the server, served as image/jpeg with nosniff.
+	_, _ = w.Write(img) //nolint:gosec // see above
 }

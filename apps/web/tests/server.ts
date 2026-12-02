@@ -69,6 +69,7 @@ export function meal(name: string, category: string | null = "Leves"): Schemas["
     comment_count: 0,
     photo_count: 0,
     cover_photo: null,
+    cover_mode: "auto",
     stock_photo: null,
   };
 }
@@ -89,6 +90,17 @@ export function menu(date: string, meals: Schemas["MealSummary"][]): Schemas["Me
   };
 }
 
+/** A meal detail (published lunch, ratings open) for the meal page. */
+export function mealDetail(name: string, extra: Partial<Schemas["MealDetail"]> = {}): Schemas["MealDetail"] {
+  return {
+    ...meal(name),
+    menu: { id: "m", menu_date: "2026-11-28", meal_period: "lunch", status: "published" },
+    rating_open: true,
+    rating_closes_at: null,
+    ...extra,
+  } as Schemas["MealDetail"];
+}
+
 export const stockPhoto: Schemas["StockPhoto"] = {
   source: "unsplash",
   image_url: "https://images.unsplash.com/photo-1?w=1080",
@@ -98,6 +110,8 @@ export const stockPhoto: Schemas["StockPhoto"] = {
   color: "#aa5522",
   author_name: "Jane Fotos",
   author_url: "https://unsplash.com/@jane?utm_source=kolikaja&utm_medium=referral",
+  license_name: "Unsplash License",
+  license_url: "https://unsplash.com/license",
   photo_url: "https://unsplash.com/photos/abc?utm_source=kolikaja&utm_medium=referral",
 };
 
@@ -113,7 +127,7 @@ export function dormitory(stockPhotosEnabled = true): Schemas["Dormitory"] {
     visibility: "private",
     join_policy: "invite_only",
     timezone: "Europe/Budapest",
-    settings: { comments_enabled: true, photos_enabled: true, stock_photos_enabled: stockPhotosEnabled, rating_window_days: null },
+    settings: { comments_enabled: true, photos_enabled: true, user_photo_uploads_enabled: true, stock_photos_enabled: stockPhotosEnabled, stock_photo_sources: ["unsplash"], rating_window_days: null },
     member_count: 3,
     created_at: "2026-11-01T10:00:00Z",
     updated_at: "2026-11-01T10:00:00Z",
@@ -135,6 +149,7 @@ export function metaHandler(setupRequired: boolean | (() => boolean) = false, st
       license: "AGPL-3.0-only",
       source_code_url: "https://github.com/madarlevi/kolikaja",
       stock_photos_available: stockPhotosAvailable,
+      stock_photo_sources_available: stockPhotosAvailable ? ["unsplash"] : [],
       setup_required: typeof setupRequired === "function" ? setupRequired() : setupRequired,
       dormitory_creation: "global_admins",
       legal: { privacy_policy_url: null, terms_url: null, trademarks_url: null, operator_contact: null },
@@ -156,6 +171,8 @@ export const baseHandlers = [
   http.get(`${API}/me/notifications/unread-count`, () => HttpResponse.json({ count: 0 })),
   http.get(`${API}/dormitories/:id/meals/:mealId/photos`, () => HttpResponse.json({ data: [], next_cursor: null })),
   http.get(`${API}/dormitories/:id`, () => HttpResponse.json(dormitory(true))),
+  http.get(`${API}/dormitories/:id/meals/:mealId/comments`, () => HttpResponse.json({ data: [], next_cursor: null })),
+  http.get(`${API}/me/dormitories/:id/preferences`, () => HttpResponse.json({ hidden_meal_periods: [] })),
 ];
 
 export const server = setupServer(metaHandler(), ...baseHandlers);

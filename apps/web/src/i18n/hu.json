@@ -438,7 +438,12 @@
       "delete": "Kollégium törlése",
       "deleteText": "A kollégium és minden tagsága megszűnik, az API-kulcsok és meghívók érvénytelenné válnak. Ez nem vonható vissza.",
       "deleteConfirm": "A megerősítéshez írd be a rövid azonosítót: {{slug}}",
-      "deleteFinal": "Végleges törlés"
+      "deleteFinal": "Végleges törlés",
+      "commentsHint": "Kikapcsolva a hozzászólások nem jelennek meg, és újak sem írhatók.",
+      "photosHint": "Kikapcsolva minden fotó (felhasználói és internetes) rejtve marad.",
+      "userUploads": "Felhasználói fotók feltöltése",
+      "userUploadsHint": "A tagok tölthetnek fel fotót az ételekhez. Kikapcsolva a meglévő fotók látszanak.",
+      "photosSection": "Fotók és hozzászólások"
     },
     "reports": {
       "title": "Bejelentések",
@@ -496,17 +501,22 @@
       "stock": "Internetes fotó",
       "user": "Felhasználói fotó"
     },
-    "byline": "Fotó: {{author}} / Unsplash",
+    "byline": "Fotó: {{author}} / {{source}}",
     "photoBy": "Fotó:",
     "setting": {
-      "label": "Internetes fotók (Unsplash) az étel képe helyett, ha nincs felhasználói fotó",
-      "hint": "A kollégium ételneveit (és a moderátorok keresőszavait) a szerver elküldi az Unsplashnek, a képeket pedig a látogatók böngészője közvetlenül az Unsplash szervereiről tölti be, így az IP-címük az Unsplashhez jut."
+      "label": "Internetes fotók az étel képe helyett, ha nincs felhasználói fotó",
+      "hint": "A kollégium ételneveit (és a moderátorok keresőszavait) a szerver elküldi a kiválasztott fotóforrásoknak. Az Unsplash képeit a látogatók böngészője közvetlenül az Unsplash szervereiről tölti be, a többi forrás képeit a szerver másolja le és adja tovább, így az IP-címek nem jutnak el hozzájuk.",
+      "sources": "Internetes fotóforrások",
+      "sourcesHint": "A sorrend számít: a szerver az első forrásnál keres először, és csak ha ott nincs találat, megy a következőre.",
+      "enableSource": "{{name}} használata",
+      "moveUp": "Feljebb: {{name}}",
+      "moveDown": "Lejjebb: {{name}}"
     },
     "admin": {
       "open": "Fotó",
       "openNamed": "Internetes fotó: {{name}}",
       "title": "Internetes fotó: {{name}}",
-      "description": "Válassz egy Unsplash-fotót ehhez az ételnévhez, vagy bízd a szerverre.",
+      "description": "Válassz egy fotót ehhez az ételnévhez a fotóforrások közül, vagy bízd a szerverre.",
       "search": "Keresés",
       "searchAction": "Keresés",
       "noResults": "Nincs találat.",
@@ -516,7 +526,20 @@
       "saved": "Fotó beállítva.",
       "savedAuto": "Automatikus fotó beállítva.",
       "savedNone": "Ehhez az ételhez nem jelenik meg internetes fotó.",
-      "attribution": "Fotók: Unsplash. A kiválasztott fotó mellett a készítő neve is megjelenik."
+      "attribution": "A kiválasztott fotó mellett a készítő neve, a forrás és a licenc is megjelenik.",
+      "source": "Fotóforrás",
+      "words": "Keresőszavak",
+      "wordsHint": "Rossz találat javítására, például a „Tej” ételnévhez: milk glass. Üresen mentve a beépített fordítás működik.",
+      "wordsSave": "Keresőszavak mentése",
+      "wordsSaved": "A keresőszavak mentve, a szerver új fotót keres.",
+      "noSources": "Nincs engedélyezett internetes fotóforrás. Az adminisztrátor a kollégium beállításaiban kapcsolhatja be."
+    },
+    "source": {
+      "unsplash": "Unsplash",
+      "wikimedia": "Wikimedia Commons",
+      "openverse": "Openverse",
+      "pexels": "Pexels",
+      "pixabay": "Pixabay"
     }
   },
   "photos": {
@@ -569,7 +592,9 @@
       "hate_speech": "Gyűlöletkeltés",
       "misinformation": "Félrevezető",
       "other": "Egyéb"
-    }
+    },
+    "titleComment": "Hozzászólás jelentése",
+    "textComment": "Ha a hozzászólás sérti a szabályokat, jelezd a moderátoroknak."
   },
   "notifications": {
     "title": "Értesítések",
@@ -614,5 +639,57 @@
         "upload_blocked": "A fotófeltöltésed átmenetileg tiltva lett, mert több fotód is elutasításra került."
       }
     }
+  },
+  "cover": {
+    "open": "Fotó kiválasztása",
+    "title": "Fotó kiválasztása: {{name}}",
+    "description": "Állítsd be, melyik fotó jelenjen meg ennél az ételnél.",
+    "tabs": "Fotók típusa",
+    "userTab": "Felhasználói fotók",
+    "stockTab": "Internetes fotók",
+    "noUserPhotos": "Ehhez az ételhez még nincs felhasználói fotó.",
+    "pin": "Kiemelés",
+    "pinned": "Kiemelve",
+    "pinPhoto": "Fotó kiemelése, feltöltő: {{author}}",
+    "pinnedSaved": "A fotó kiemelve.",
+    "auto": "Automatikus",
+    "autoSaved": "A fotót mostantól a közösségi értékelés és az automatikus keresés választja.",
+    "none": "Nincs fotó",
+    "noneSaved": "Ennél az ételnél nem jelenik meg fotó.",
+    "pinnedHint": "Kiemelt fotó",
+    "modeNone": "Ennél az ételnél nincs fotó (kézzel kikapcsolva)."
+  },
+  "comments": {
+    "title": "Hozzászólások",
+    "empty": "Még nincs hozzászólás. Írj elsőként!",
+    "disabled": "A hozzászólások ki vannak kapcsolva ebben a kollégiumban.",
+    "label": "Új hozzászólás",
+    "hint": "Egyszerű szöveg, legfeljebb 2000 karakter.",
+    "counter": "{{count}} / 2000",
+    "submit": "Hozzászólás küldése",
+    "posted": "Hozzászólás elküldve.",
+    "you": "Te",
+    "edited": "szerkesztve",
+    "edit": "Szerkesztés",
+    "editLabel": "Hozzászólás szerkesztése",
+    "editSave": "Mentés",
+    "saved": "Hozzászólás módosítva.",
+    "editExpired": "Ez a hozzászólás már nem szerkeszthető: a szerkesztésre 15 perc van.",
+    "delete": "Törlés",
+    "deleteTitle": "Hozzászólás törlése",
+    "deleteText": "Biztosan törlöd ezt a hozzászólást? Ez nem vonható vissza.",
+    "deleted": "Hozzászólás törölve.",
+    "loadMore": "Régebbi hozzászólások",
+    "count_one": "{{count}} hozzászólás",
+    "count_other": "{{count}} hozzászólás"
+  },
+  "preferences": {
+    "title": "Mely étkezéseket mutassuk?",
+    "text": "A kiválasztott étkezések jelennek meg a menü oldalakon. A beállítás a fiókodhoz kötődik, ezért minden eszközödön ugyanaz.",
+    "saved": "Beállítások mentve.",
+    "hiddenLink_one": "{{count}} étkezés elrejtve – beállítások",
+    "hiddenLink_other": "{{count}} étkezés elrejtve – beállítások",
+    "allHidden": "Ezen a napon minden étkezés el van rejtve.",
+    "loadError": "A megjelenítési beállításokat nem sikerült betölteni."
   }
 }

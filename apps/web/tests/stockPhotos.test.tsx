@@ -91,8 +91,8 @@ describe("stock photo on cards", () => {
 });
 
 describe("stock photo on the meal page", () => {
-  it("renders attribution links only for Unsplash addresses", async () => {
-    const bad = { ...stockPhoto, author_url: "https://evil.example/u", photo_url: "javascript:alert(1)" };
+  it("renders attribution links only for https addresses", async () => {
+    const bad = { ...stockPhoto, author_url: "http://evil.example/u", photo_url: "javascript:alert(1)", license_url: "javascript:alert(2)" };
     const detail = { ...meal("Gulyásleves"), stock_photo: bad, menu: { id: "m", menu_date: "2026-11-28", meal_period: "lunch", status: "published" }, rating_open: true, rating_closes_at: null };
     server.use(...signedIn(), http.get(`${API}/dormitories/:id/meals/:mealId`, () => HttpResponse.json(detail)));
     renderAt(`/d/${DORM}/meals/${MEAL}`);
@@ -100,6 +100,8 @@ describe("stock photo on the meal page", () => {
     expect(screen.getByText("Jane Fotos")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Jane Fotos" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Unsplash" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Unsplash License" })).not.toBeInTheDocument();
+    expect(screen.getByText("Unsplash License")).toBeInTheDocument();
   });
 
   it("shows the attribution with links", async () => {
@@ -133,7 +135,7 @@ describe("moderator photo dialog", () => {
     editor([
       http.get(`${API}/dormitories/:id/stock-photos/search`, ({ request }) => {
         queries.push(new URL(request.url).searchParams.get("q") ?? "");
-        return HttpResponse.json({ data: [{ ...stockPhoto, unsplash_id: "abc123" }] });
+        return HttpResponse.json({ data: [{ ...stockPhoto, source_id: "abc123", unsplash_id: "abc123" }] });
       }),
       http.put(`${API}/dormitories/:id/stock-photos`, async ({ request }) => {
         bodies.push(await request.json());
@@ -146,7 +148,7 @@ describe("moderator photo dialog", () => {
     await userEvent.click(await within(dialog).findByRole("button", { name: /Jane Fotos/ }));
     expect(await screen.findByText("Fotó beállítva.")).toBeInTheDocument();
     expect(queries).toEqual(["Rántott csirke"]);
-    expect(bodies).toEqual([{ dish_name: "Rántott csirke", mode: "unsplash", unsplash_id: "abc123" }]);
+    expect(bodies).toEqual([{ dish_name: "Rántott csirke", mode: "photo", source: "unsplash", source_id: "abc123" }]);
   });
 
   it("shows the rate limit message and can turn the photo off", async () => {
@@ -184,7 +186,7 @@ describe("moderator photo dialog", () => {
 });
 
 describe("dormitory setting", () => {
-  const label = /Internetes fotók \(Unsplash\)/;
+  const label = /^Internetes fotók az étel képe helyett/;
   it("is shown when the instance offers internet photos", async () => {
     server.use(metaHandler(false, true), ...signedIn("admin"), http.get(`${API}/dormitories/:id`, () => HttpResponse.json(dormitory(true))));
     renderAt(`/d/${DORM}/admin/settings`);

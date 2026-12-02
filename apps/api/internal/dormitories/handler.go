@@ -104,3 +104,40 @@ func (h *Handler) Mine(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, list)
 }
+
+// GetPreferences handles GET /me/dormitories/{dormitoryId}/preferences.
+func (h *Handler) GetPreferences(w http.ResponseWriter, r *http.Request) {
+	p, _ := principal.From(r.Context())
+	id, err := httpx.PathUUID(chi.URLParam(r, "dormitoryId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out, err := h.svc.GetPreferences(r.Context(), p, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// UpdatePreferences handles PUT /me/dormitories/{dormitoryId}/preferences.
+func (h *Handler) UpdatePreferences(w http.ResponseWriter, r *http.Request) {
+	p, _ := principal.From(r.Context())
+	id, err := httpx.PathUUID(chi.URLParam(r, "dormitoryId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var req Preferences
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out, err := h.svc.UpdatePreferences(r.Context(), p, id, req)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}

@@ -81,6 +81,8 @@ type newDormitory struct {
 	CommentsEnabled  bool
 	PhotosEnabled    bool
 	StockPhotos      bool
+	Uploads          bool
+	Sources          []string
 	RatingWindowDays *int
 	CreatedBy        uuid.UUID
 	Now              time.Time
@@ -90,10 +92,10 @@ func insertDormitory(ctx context.Context, q db.Querier, d newDormitory) error {
 	_, err := q.Exec(ctx, `
 		INSERT INTO dormitories (id, slug, name, description, city, address, visibility, join_policy, timezone,
 		                         comments_enabled, photos_enabled, rating_window_days, created_by, created_at, updated_at,
-		                         stock_photos_enabled)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15)`,
+		                         stock_photos_enabled, user_photo_uploads_enabled, stock_photo_sources)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $14, $15, $16, $17)`,
 		d.ID, d.Slug, d.Name, d.Description, d.City, d.Address, d.Visibility, d.JoinPolicy, d.Timezone,
-		d.CommentsEnabled, d.PhotosEnabled, d.RatingWindowDays, d.CreatedBy, d.Now, d.StockPhotos)
+		d.CommentsEnabled, d.PhotosEnabled, d.RatingWindowDays, d.CreatedBy, d.Now, d.StockPhotos, d.Uploads, d.Sources)
 	if db.Is(err, db.UniqueViolation, "dormitories_slug_key") {
 		return errSlugTaken
 	}
@@ -126,11 +128,11 @@ func getDormitory(ctx context.Context, q db.Querier, id uuid.UUID) (Dormitory, e
 		SELECT id, slug, name, description, city, address, visibility, join_policy, timezone,
 		       comments_enabled, photos_enabled, rating_window_days, created_at, updated_at,
 		       (SELECT count(*) FROM dormitory_members m WHERE m.dormitory_id = dormitories.id AND m.left_at IS NULL)::int,
-		       stock_photos_enabled
+		       stock_photos_enabled, user_photo_uploads_enabled, stock_photo_sources
 		FROM dormitories WHERE id = $1 AND deleted_at IS NULL`, id).Scan(
 		&d.ID, &d.Slug, &d.Name, &d.Description, &d.City, &d.Address, &d.Visibility, &d.JoinPolicy, &d.Timezone,
 		&d.Settings.CommentsEnabled, &d.Settings.PhotosEnabled, &d.Settings.RatingWindowDays, &d.CreatedAt, &d.UpdatedAt,
-		&d.MemberCount, &d.Settings.StockPhotosEnabled)
+		&d.MemberCount, &d.Settings.StockPhotosEnabled, &d.Settings.UserPhotoUploadsEnabled, &d.storedSources)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, errNotFound
 	}

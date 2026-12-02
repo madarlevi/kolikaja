@@ -438,7 +438,12 @@
       "delete": "Delete dormitory",
       "deleteText": "The dormitory and all its memberships end; API keys and invitations stop working. This cannot be undone.",
       "deleteConfirm": "To confirm, type the short identifier: {{slug}}",
-      "deleteFinal": "Delete permanently"
+      "deleteFinal": "Delete permanently",
+      "commentsHint": "When off, comments are hidden and new ones cannot be written.",
+      "photosHint": "When off, every photo (user and internet) stays hidden.",
+      "userUploads": "Allow user photo uploads",
+      "userUploadsHint": "Members can upload photos for dishes. When off, existing photos stay visible.",
+      "photosSection": "Photos and comments"
     },
     "reports": {
       "title": "Reports",
@@ -496,17 +501,22 @@
       "stock": "Internet photo",
       "user": "User photo"
     },
-    "byline": "Photo: {{author}} / Unsplash",
+    "byline": "Photo: {{author}} / {{source}}",
     "photoBy": "Photo:",
     "setting": {
-      "label": "Internet photos (Unsplash) instead of the dish image when there is no user photo",
-      "hint": "The server sends dish names (and moderators' search words) to Unsplash, and visitors' browsers load the images directly from Unsplash's servers, so their IP addresses reach Unsplash."
+      "label": "Internet photos instead of the dish image when there is no user photo",
+      "hint": "The server sends dish names (and moderators' search words) to the selected photo sources. Unsplash images are loaded by visitors' browsers directly from Unsplash; images of the other sources are copied and served by this server, so visitors' IP addresses do not reach them.",
+      "sources": "Internet photo sources",
+      "sourcesHint": "The order matters: the server searches the first source first and only moves on to the next one when it finds nothing.",
+      "enableSource": "Use {{name}}",
+      "moveUp": "Move up: {{name}}",
+      "moveDown": "Move down: {{name}}"
     },
     "admin": {
       "open": "Photo",
       "openNamed": "Internet photo: {{name}}",
       "title": "Internet photo: {{name}}",
-      "description": "Choose an Unsplash photo for this dish name, or let the server pick one.",
+      "description": "Choose a photo for this dish name from the photo sources, or let the server pick one.",
       "search": "Search",
       "searchAction": "Search",
       "noResults": "No results.",
@@ -516,7 +526,20 @@
       "saved": "Photo set.",
       "savedAuto": "Automatic photo set.",
       "savedNone": "No internet photo will be shown for this dish.",
-      "attribution": "Photos: Unsplash. The photographer is credited next to the chosen photo."
+      "attribution": "The chosen photo is shown with its author, source and licence.",
+      "source": "Photo source",
+      "words": "Search words",
+      "wordsHint": "Fixes a bad match, for example for the dish \"Tej\": milk glass. Saved empty, the built-in translation is used.",
+      "wordsSave": "Save search words",
+      "wordsSaved": "Search words saved, the server is looking for a new photo.",
+      "noSources": "No internet photo source is enabled. An administrator can turn one on in the dormitory settings."
+    },
+    "source": {
+      "unsplash": "Unsplash",
+      "wikimedia": "Wikimedia Commons",
+      "openverse": "Openverse",
+      "pexels": "Pexels",
+      "pixabay": "Pixabay"
     }
   },
   "photos": {
@@ -569,7 +592,9 @@
       "hate_speech": "Hate speech",
       "misinformation": "Misleading",
       "other": "Other"
-    }
+    },
+    "titleComment": "Report comment",
+    "textComment": "If the comment breaks the rules, let the moderators know."
   },
   "notifications": {
     "title": "Notifications",
@@ -614,5 +639,57 @@
         "upload_blocked": "Your photo uploads were temporarily blocked because several of your photos were declined."
       }
     }
+  },
+  "cover": {
+    "open": "Choose photo",
+    "title": "Choose photo: {{name}}",
+    "description": "Set which photo is shown for this dish.",
+    "tabs": "Photo kind",
+    "userTab": "User photos",
+    "stockTab": "Internet photos",
+    "noUserPhotos": "This dish has no user photos yet.",
+    "pin": "Pin",
+    "pinned": "Pinned",
+    "pinPhoto": "Pin photo by {{author}}",
+    "pinnedSaved": "Photo pinned.",
+    "auto": "Automatic",
+    "autoSaved": "The photo is now chosen by the community review and the automatic search.",
+    "none": "No photo",
+    "noneSaved": "No photo is shown for this dish.",
+    "pinnedHint": "Pinned photo",
+    "modeNone": "This dish has no photo (turned off manually)."
+  },
+  "comments": {
+    "title": "Comments",
+    "empty": "No comments yet. Be the first!",
+    "disabled": "Comments are turned off in this dormitory.",
+    "label": "New comment",
+    "hint": "Plain text, up to 2000 characters.",
+    "counter": "{{count}} / 2000",
+    "submit": "Post comment",
+    "posted": "Comment posted.",
+    "you": "You",
+    "edited": "edited",
+    "edit": "Edit",
+    "editLabel": "Edit comment",
+    "editSave": "Save",
+    "saved": "Comment updated.",
+    "editExpired": "This comment can no longer be edited: you have 15 minutes to edit.",
+    "delete": "Delete",
+    "deleteTitle": "Delete comment",
+    "deleteText": "Delete this comment? This cannot be undone.",
+    "deleted": "Comment deleted.",
+    "loadMore": "Older comments",
+    "count_one": "{{count}} comment",
+    "count_other": "{{count}} comments"
+  },
+  "preferences": {
+    "title": "Which meals should we show?",
+    "text": "Only the selected meals appear on the menu pages. The setting is tied to your account, so it is the same on every device.",
+    "saved": "Preferences saved.",
+    "hiddenLink_one": "{{count}} meal hidden – settings",
+    "hiddenLink_other": "{{count}} meals hidden – settings",
+    "allHidden": "Every meal is hidden on this day.",
+    "loadError": "Could not load the display preferences."
   }
 }

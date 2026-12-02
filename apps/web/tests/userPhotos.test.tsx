@@ -363,6 +363,8 @@ describe("report queue", () => {
     expect(screen.getAllByText("Nem ide való").length).toBeGreaterThan(0);
     expect(await screen.findByRole("img", { name: "A bejelentett fotó" })).toHaveAttribute("src", "/t.jpg");
     expect(await screen.findByRole("img", { name: "A bejelentett internetes fotó" })).toHaveAttribute("src", stockPhoto.thumb_url);
+    // Internet photos carry their credit (author, source, licence) in the queue too.
+    expect(screen.getByRole("link", { name: stockPhoto.author_name })).toHaveAttribute("href", stockPhoto.author_url);
     expect(screen.getAllByRole("link", { name: "Gulyásleves" })).toHaveLength(2);
     expect(screen.getAllByText(/Bejelentő: Jelentő Jani · Érintett: Feltöltő Fanni/)).toHaveLength(2);
 

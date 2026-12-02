@@ -10,6 +10,7 @@ import { QueryView } from "@/components/ui/states";
 import { addDays, formatDay, todayIn } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { DayMenusView } from "./MenuSections";
+import { usePeriodFilter } from "./preferences";
 import { useWeek } from "./queries";
 import { CardGridSkeleton } from "./TodayPage";
 
@@ -22,6 +23,7 @@ export function WeekPage() {
   const requested = params.get("date");
   const date = requested && DATE.test(requested) ? requested : "";
   const week = useWeek(dormitoryId, date);
+  const filter = usePeriodFilter(dormitoryId);
   const tz = week.data?.timezone ?? "Europe/Budapest";
   const today = todayIn(tz);
   const selectedDay = params.get("day");
@@ -50,7 +52,7 @@ export function WeekPage() {
               <div role="tablist" aria-label={t("menu.days")} className="mb-5 grid grid-cols-7 gap-1">
                 {w.days.map((d) => {
                   const selected = d.date === active?.date;
-                  const has = d.menus.length > 0;
+                  const has = filter(d.menus).visible.length > 0;
                   return (
                     <button
                       key={d.date}

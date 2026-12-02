@@ -12,7 +12,7 @@ import { Badge, Button, Card } from "@/components/ui/controls";
 import { useSnackbar } from "@/components/ui/overlay";
 import { PageTitle, Section } from "@/components/ui/page";
 import { EmptyState, ErrorState, LoadingState, useErrorMessage } from "@/components/ui/states";
-import { usableStockPhoto } from "@/features/menus/MealImage";
+import { StockAttribution, usableStockPhoto } from "@/features/menus/MealImage";
 import { useMeal } from "@/features/menus/queries";
 import { formatDateTime } from "@/lib/dates";
 import { useAdminContext } from "./AdminLayout";
@@ -70,6 +70,7 @@ function Target({ report, dormitoryId, onChangeStock }: { report: Report; dormit
       <div className="flex min-w-0 flex-col gap-1 text-sm">
         <Badge>{t(isStock ? "stockPhoto.badge.stock" : "stockPhoto.badge.user")}</Badge>
         {mealId && mealName && <MealName dormitoryId={dormitoryId} mealId={mealId} name={mealName} />}
+        {stock && <StockAttribution photo={stock} compact />}
         {isStock && mealName && (
           <Button variant="secondary" className="self-start px-3 text-xs" onClick={() => onChangeStock(mealName)}>
             {t("admin.reports.changeStock")}

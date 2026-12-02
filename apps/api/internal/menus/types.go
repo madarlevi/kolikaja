@@ -50,8 +50,12 @@ type MealSummary struct {
 	PhotoCount       int       `json:"photo_count"`
 	// CoverPhoto is the user photo chosen for the viewer (docs/DECISIONS.md T-71).
 	CoverPhoto *photos.Ref `json:"cover_photo"`
+	// CoverMode is the moderator's cover choice (docs/DECISIONS.md T-73).
+	CoverMode string `json:"cover_mode"`
 	// StockPhoto is the internet photo shown when there is no user photo (docs/DECISIONS.md T-69).
 	StockPhoto *stockphotos.StockPhoto `json:"stock_photo"`
+	// coverPhotoID is the pinned photo (cover_mode photo).
+	coverPhotoID *uuid.UUID
 }
 
 // MenuRef is the menu part of MealDetail.
@@ -78,9 +82,17 @@ type MealDetail struct {
 	CommentCount     int                     `json:"comment_count"`
 	PhotoCount       int                     `json:"photo_count"`
 	CoverPhoto       *photos.Ref             `json:"cover_photo"`
+	CoverMode        string                  `json:"cover_mode"`
 	StockPhoto       *stockphotos.StockPhoto `json:"stock_photo"`
 	RatingOpen       bool                    `json:"rating_open"`
 	RatingClosesAt   *time.Time              `json:"rating_closes_at"`
+	coverPhotoID     *uuid.UUID
+}
+
+// SetCoverRequest is the contract schema SetMealCoverRequest.
+type SetCoverRequest struct {
+	Mode    string     `json:"mode"`
+	PhotoID *uuid.UUID `json:"photo_id"`
 }
 
 // Menu is the contract schema Menu.

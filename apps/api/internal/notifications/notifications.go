@@ -20,6 +20,7 @@ import (
 
 // Notification kinds (contract Notification.kind).
 const (
+	KindCommentCreated  = "comment.created"
 	KindContentRemoved  = "moderation.content_removed"
 	KindSanctionApplied = "moderation.sanction_applied"
 	KindSanctionLifted  = "moderation.sanction_lifted"

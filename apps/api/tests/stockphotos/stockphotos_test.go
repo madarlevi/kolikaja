@@ -103,6 +103,23 @@ func status(t *testing.T, d uuid.UUID, key string) string {
 	return s
 }
 
+// results makes the fake Unsplash answer ids for a dish name and for its glossary translation
+// (the automatic search uses the translation when there is one, docs/DECISIONS.md T-74).
+func results(name string, ids ...string) {
+	env.Unsplash.SetResults(name, ids...)
+	if tr, ok := stockphotos.Translate(name); ok {
+		env.Unsplash.SetResults(tr, ids...)
+	}
+}
+
+// searched reports whether a dish name (or its translation) was searched on Unsplash.
+func searched(q []string, name string) bool {
+	if tr, ok := stockphotos.Translate(name); ok && contains(q, tr) {
+		return true
+	}
+	return contains(q, name) || contains(q, name+" food")
+}
+
 func work(t *testing.T) {
 	t.Helper()
 	if err := env.Stock.RunOnce(context.Background()); err != nil {
@@ -133,8 +150,8 @@ func TestMetaOffersStockPhotos(t *testing.T) {
 func TestWorkerFillsAMissAndMealsShowThePhoto(t *testing.T) {
 	k := newKitchen(t, "Gulyásleves", "GULYÁSLEVES") // two spellings, one dictionary entry
 	env.Unsplash.AddPhoto("flowgoulash", "Anna Kovács")
-	env.Unsplash.SetResults("Gulyásleves", "flowgoulash")
-	env.Unsplash.SetResults("GULYÁSLEVES", "flowgoulash")
+	results("Gulyásleves", "flowgoulash")
+	results("GULYÁSLEVES", "flowgoulash")
 
 	if p := k.photos(t); p["Gulyásleves"] != nil {
 		t.Fatalf("photo before the search: %+v", p["Gulyásleves"])
@@ -195,13 +212,13 @@ func TestSearchFallbacksAndBrokenLinks(t *testing.T) {
 	env.Unsplash.AddPhoto("flowsomloi", "Erika Varga")
 	env.Unsplash.Break("flowsomloibroken", true)
 	// Nothing in Hungarian, a hit for the English fallback.
-	env.Unsplash.SetResults("Túrós csusza")
-	env.Unsplash.SetResults("Túrós csusza food", "flowturos")
+	results("Túrós csusza")
+	results("Túrós csusza food", "flowturos")
 	// The first result does not load: the next one is used.
-	env.Unsplash.SetResults("Somlói galuska", "flowsomloibroken", "flowsomloi")
+	results("Somlói galuska", "flowsomloibroken", "flowsomloi")
 	// Nothing at all.
-	env.Unsplash.SetResults("Ismeretlen étel")
-	env.Unsplash.SetResults("Ismeretlen étel food")
+	results("Ismeretlen étel")
+	results("Ismeretlen étel food")
 
 	k.photos(t)
 	work(t)
@@ -228,7 +245,7 @@ func TestSearchFallbacksAndBrokenLinks(t *testing.T) {
 func TestDormitorySwitch(t *testing.T) {
 	k := newKitchen(t, "Lecsó")
 	env.Unsplash.AddPhoto("flowlecso", "Ferenc Szabó")
-	env.Unsplash.SetResults("Lecsó", "flowlecso")
+	results("Lecsó", "flowlecso")
 	k.photos(t)
 	work(t)
 	if k.photos(t)["Lecsó"] == nil {
@@ -257,7 +274,7 @@ func TestModeratorChoices(t *testing.T) {
 	k := newKitchen(t, "Bableves")
 	env.Unsplash.AddPhoto("flowbab1", "Gábor Fekete")
 	env.Unsplash.AddPhoto("flowbab2", "Hanna Fehér")
-	env.Unsplash.SetResults("Bableves", "flowbab1", "flowbab2")
+	results("Bableves", "flowbab1", "flowbab2")
 	k.photos(t)
 	work(t)
 
@@ -339,16 +356,16 @@ func TestModeratorChoices(t *testing.T) {
 }
 
 func TestDailyLinkCheck(t *testing.T) {
-	k := newKitchen(t, "Pörkölt", "Főzelék")
+	k := newKitchen(t, "Pörkölt", "Babfőzelék")
 	for _, id := range []string{"flowporkolt1", "flowporkolt2", "flowfozelek"} {
 		env.Unsplash.AddPhoto(id, "Judit Molnár")
 	}
-	env.Unsplash.SetResults("Pörkölt", "flowporkolt1", "flowporkolt2")
-	env.Unsplash.SetResults("Főzelék", "flowfozelek")
+	results("Pörkölt", "flowporkolt1", "flowporkolt2")
+	results("Babfőzelék", "flowfozelek")
 	k.photos(t)
 	work(t)
 	res := env.Do(t, http.MethodPut, dorm(k.dorm)+"/stock-photos", k.admin.Token,
-		map[string]any{"dish_name": "Főzelék", "mode": "unsplash", "unsplash_id": "flowfozelek"})
+		map[string]any{"dish_name": "Babfőzelék", "mode": "unsplash", "unsplash_id": "flowfozelek"})
 	if res.Status != 200 {
 		t.Fatalf("choose: %d", res.Status)
 	}
@@ -369,8 +386,8 @@ func TestDailyLinkCheck(t *testing.T) {
 	if p := got["Pörkölt"]; p == nil || p.ImageURL != stockphotostest.ImageURL("flowporkolt1", 1080) {
 		t.Errorf("one failed check replaced the automatic pick: %+v", p)
 	}
-	if got["Főzelék"] == nil || status(t, k.dorm, "főzelék") != "chosen" {
-		t.Errorf("one failed check broke the chosen photo: %s", status(t, k.dorm, "főzelék"))
+	if got["Babfőzelék"] == nil || status(t, k.dorm, "babfőzelék") != "chosen" {
+		t.Errorf("one failed check broke the chosen photo: %s", status(t, k.dorm, "babfőzelék"))
 	}
 	// The second consecutive failure counts: the automatic pick is searched again, the chosen
 	// one is looked up again by ID and, still gone, marked broken.
@@ -379,18 +396,18 @@ func TestDailyLinkCheck(t *testing.T) {
 	if p := got["Pörkölt"]; p == nil || p.ImageURL != stockphotostest.ImageURL("flowporkolt2", 1080) {
 		t.Errorf("broken automatic pick: %+v (%s)", p, status(t, k.dorm, "pörkölt"))
 	}
-	if got["Főzelék"] != nil || status(t, k.dorm, "főzelék") != "broken" {
-		t.Errorf("broken chosen photo: %+v %s", got["Főzelék"], status(t, k.dorm, "főzelék"))
+	if got["Babfőzelék"] != nil || status(t, k.dorm, "babfőzelék") != "broken" {
+		t.Errorf("broken chosen photo: %+v %s", got["Babfőzelék"], status(t, k.dorm, "babfőzelék"))
 	}
 	// Broken choices are re-checked weekly and restored when the photo is back.
 	env.Unsplash.Break("flowfozelek", false)
 	later(3 * 24 * time.Hour)
-	if status(t, k.dorm, "főzelék") != "broken" {
+	if status(t, k.dorm, "babfőzelék") != "broken" {
 		t.Error("a broken choice was re-checked before a week passed")
 	}
 	later(10 * 24 * time.Hour) // a week after the check that marked it broken
-	if p := k.photos(t)["Főzelék"]; p == nil || status(t, k.dorm, "főzelék") != "chosen" || p.ImageURL != stockphotostest.ImageURL("flowfozelek", 1080) {
-		t.Errorf("restored choice: %+v %s", p, status(t, k.dorm, "főzelék"))
+	if p := k.photos(t)["Babfőzelék"]; p == nil || status(t, k.dorm, "babfőzelék") != "chosen" || p.ImageURL != stockphotostest.ImageURL("flowfozelek", 1080) {
+		t.Errorf("restored choice: %+v %s", p, status(t, k.dorm, "babfőzelék"))
 	}
 }
 
@@ -399,9 +416,9 @@ func TestTransientFailures(t *testing.T) {
 	k := newKitchen(t, "Halászlé", "Lángos")
 	env.Unsplash.AddPhoto("flowhalaszle", "Kata Lukács")
 	env.Unsplash.AddPhoto("flowlangos", "Lili Bodnár")
-	env.Unsplash.SetResults("Halászlé", "flowhalaszle")
-	env.Unsplash.SetResults("Lángos", "flowlangos")
-	env.Unsplash.SetResults("Lángos food")
+	results("Halászlé", "flowhalaszle")
+	results("Lángos", "flowlangos")
+	results("Lángos food")
 	env.Unsplash.ImageStatus("flowlangos", http.StatusServiceUnavailable)
 	k.photos(t)
 	work(t)
@@ -451,7 +468,7 @@ func TestTransientFailures(t *testing.T) {
 func TestDownloadTrackingRetry(t *testing.T) {
 	k := newKitchen(t, "Palacsinta")
 	env.Unsplash.AddPhoto("flowpalacsinta", "Márk Balogh")
-	env.Unsplash.SetResults("Palacsinta", "flowpalacsinta")
+	results("Palacsinta", "flowpalacsinta")
 	k.photos(t)
 	work(t)
 	if contains(env.Unsplash.Downloads(), "flowpalacsinta") {
@@ -506,7 +523,7 @@ func TestInactiveDormitoriesAreNotSearched(t *testing.T) {
 	work(t)
 	q := env.Unsplash.Queries()
 	for _, name := range []string{"Kikapcsolt leves", "Törölt kollégium leves"} {
-		if contains(q, name) || contains(q, name+" food") {
+		if searched(q, name) {
 			t.Errorf("%s was searched", name)
 		}
 	}
@@ -523,15 +540,17 @@ func TestSearchRoundRobin(t *testing.T) {
 	for _, n := range names {
 		id := "flowrr" + strings.Fields(n)[0]
 		env.Unsplash.AddPhoto(id, "Nóra Pap")
-		env.Unsplash.SetResults(n, id)
+		results(n, id)
 	}
 	a.photos(t)
 	b.photos(t)
 	work(t)
 	var order []string
 	for _, q := range env.Unsplash.Queries() {
-		if contains(names, q) {
-			order = append(order, q)
+		for _, n := range names {
+			if tr, _ := stockphotos.Translate(n); q == tr {
+				order = append(order, n)
+			}
 		}
 	}
 	if got := strings.Join(order, ", "); got != "Alma leves, Dinnye leves, Barack leves, Citrom leves" {
@@ -545,10 +564,10 @@ func TestCleanupAndLastUse(t *testing.T) {
 	k := newKitchen(t, "Rizses hús", "Gombapaprikás", "Tökfőzelék", "Mákos tészta")
 	env.Unsplash.AddPhoto("flowrizses", "Olga Szűcs")
 	env.Unsplash.AddPhoto("flowgomba", "Péter Hajdu")
-	env.Unsplash.SetResults("Rizses hús", "flowrizses")
-	env.Unsplash.SetResults("Gombapaprikás", "flowgomba")
-	env.Unsplash.SetResults("Tökfőzelék")
-	env.Unsplash.SetResults("Tökfőzelék food")
+	results("Rizses hús", "flowrizses")
+	results("Gombapaprikás", "flowgomba")
+	results("Tökfőzelék")
+	results("Tökfőzelék food")
 	k.photos(t)
 	work(t)
 	if res := env.Do(t, http.MethodPut, dorm(k.dorm)+"/stock-photos", k.moderator.Token,
@@ -583,18 +602,18 @@ func TestCleanupAndLastUse(t *testing.T) {
 func TestRequestBudget(t *testing.T) {
 	k := newKitchen(t, "Krumplifőzelék")
 	env.Unsplash.AddPhoto("flowkrumpli", "Rita Takács")
-	env.Unsplash.SetResults("krumpli", "flowkrumpli")
-	env.Unsplash.SetResults("Krumplifőzelék", "flowkrumpli")
+	results("krumpli", "flowkrumpli")
+	results("Krumplifőzelék", "flowkrumpli")
 	small := stockphotos.New(env.Pool, stockphotos.Options{
 		AccessKey: stockphotostest.Key, AppName: "kolikaja", RequestsPerHour: 4, HTTPClient: env.Unsplash.Client(), Now: env.Clock.Now,
 	})
 	p := principal.Principal{UserID: k.moderator.ID}
 	for i := 0; i < 2; i++ {
-		if _, err := small.Search(context.Background(), p, k.dorm, "krumpli"); err != nil {
+		if _, err := small.Search(context.Background(), p, k.dorm, "krumpli", ""); err != nil {
 			t.Fatalf("search %d: %v", i, err)
 		}
 	}
-	_, err := small.Search(context.Background(), p, k.dorm, "krumpli")
+	_, err := small.Search(context.Background(), p, k.dorm, "krumpli", "")
 	var budget stockphotos.ErrBudget
 	if !errors.As(err, &budget) || budget.RetryAfter < time.Minute {
 		t.Fatalf("third search (the moderators' half is used): %v", err)

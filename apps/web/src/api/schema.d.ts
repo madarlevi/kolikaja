@@ -415,6 +415,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/dormitories/{dormitoryId}/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * My display preferences in a dormitory
+         * @description Per-member display preferences, stored on the server so they follow the user between devices
+         *     (docs/DECISIONS.md T-73). The server does not filter menus by them; clients do.
+         */
+        get: operations["getMyDormitoryPreferences"];
+        /** Save my display preferences in a dormitory */
+        put: operations["updateMyDormitoryPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/sessions": {
         parameters: {
             query?: never;
@@ -1050,13 +1074,16 @@ export interface paths {
         get?: never;
         /**
          * Choose the internet photo for a dish name
-         * @description Sets which Unsplash photo is shown for a dish name of this dormitory when the dish has no user photo
-         *     (`mode: unsplash` with `unsplash_id` from `searchStockPhotos`), turns internet photos off for that name
-         *     (`none`) or lets the server choose again (`auto`). The server checks that the photo exists and loads before
-         *     saving it. The dish name must belong to a dish on this dormitory's menus (`422`, field `dish_name`,
-         *     `invalid_value`). Moderators together may use at most half of the instance's Unsplash request budget
-         *     (`429`). `403 feature_disabled` when the instance has no Unsplash key or the dormitory turned the feature
-         *     off; `503 service_unavailable` when Unsplash cannot be reached.
+         * @description Sets which internet photo is shown for a dish name of this dormitory when the dish has no user photo:
+         *     `mode: photo` with `source` and `source_id` from `searchStockPhotos` (`mode: unsplash` with `unsplash_id` is
+         *     kept for older clients), turns internet photos off for that name (`none`) or lets the server choose again
+         *     (`auto`, optionally with `search_words` that replace the automatic search words for this dish; `null` clears
+         *     them). The server checks that the photo exists, has an accepted licence and loads before saving it; photos of
+         *     sources other than Unsplash are downloaded once, re-encoded without metadata and served by
+         *     `getStockImage` (docs/DECISIONS.md T-74). The dish name must belong to a dish on this dormitory's menus
+         *     (`422`, field `dish_name`, `invalid_value`). `403 feature_disabled` when the source is not available on the
+         *     instance or not enabled in the dormitory, or internet photos are off; `429` when the source's request budget
+         *     is used up; `503 service_unavailable` when the source cannot be reached.
          */
         put: operations["setStockPhoto"];
         post?: never;
@@ -1076,12 +1103,68 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Search Unsplash for a dish photo
-         * @description Searches Unsplash through the server (the access key never reaches clients) for photos a moderator can
-         *     choose with `setStockPhoto`. Counts against the instance's Unsplash request budget (`429` when it is used
-         *     up). `403 feature_disabled` when the instance has no Unsplash key or the dormitory turned the feature off.
+         * Search internet photo sources for a dish photo
+         * @description Searches one internet photo source through the server (keys never reach clients) for photos a moderator can
+         *     choose with `setStockPhoto`. `source` defaults to the first source enabled in the dormitory. Only photos with
+         *     an accepted licence are returned (docs/DECISIONS.md T-74). Counts against the source's request budget (`429`
+         *     when it is used up). `403 feature_disabled` when the source is not available or not enabled, or the
+         *     dormitory turned internet photos off.
          */
         get: operations["searchStockPhotos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dormitories/{dormitoryId}/stock-photos/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Preview of a search result
+         * @description Serves the preview of a `searchStockPhotos` candidate from a source other than Unsplash: the server fetches
+         *     the source's thumbnail (only from the source's own image hosts), re-encodes it without metadata and returns
+         *     it, so the moderator's browser never contacts the source and the page needs no extra image hosts. The
+         *     parameters come from `StockPhotoCandidate.thumb_url` and are signed by the server (`404` when the signature
+         *     is wrong or older than an hour). Previews are cached by the server for an hour; downloads count against the
+         *     source's request budget (`429` when used up). The signing key lives in memory: a restart invalidates links.
+         */
+        get: operations["getStockPhotoPreview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/dormitories/{dormitoryId}/stock-images/{imageId}/{variant}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+                imageId: components["schemas"]["Uuid"];
+                /** @description `thumb` (longest edge 400 px) or `medium` (1080 px), JPEG without metadata. */
+                variant: "thumb" | "medium";
+            };
+            cookie?: never;
+        };
+        /**
+         * Download a cached internet photo
+         * @description Internet photos from sources other than Unsplash are downloaded once by the server and served from here
+         *     after the membership check, so viewers' IP addresses never reach those sources (docs/DECISIONS.md T-74).
+         *     `StockPhoto.image_url` and `thumb_url` point here as same-origin relative paths.
+         */
+        get: operations["getStockImage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1274,6 +1357,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/dormitories/{dormitoryId}/meals/{mealId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+                mealId: components["parameters"]["MealId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Choose the cover of a meal
+         * @description `auto`: the community review chooses (docs/DECISIONS.md T-71). `photo`: always show the user photo
+         *     `photo_id` (a ready photo of this meal, approved or still in trial) to every member; API keys see it only once
+         *     it is approved. A declined photo cannot be pinned (`422`, field `photo_id`, `not_allowed`); `photo_id` is
+         *     refused with the other modes. `none`: show no cover at all, not even an internet photo. A pinned photo that
+         *     is later removed or declined falls back to `auto` (and `cover_mode` reads `auto`).
+         */
+        put: operations["setMealCover"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dormitories/{dormitoryId}/meals/{mealId}/comments": {
         parameters: {
             query?: never;
@@ -1286,14 +1396,16 @@ export interface paths {
         };
         /**
          * List comments of a meal
-         * @description Newest first.
+         * @description Newest first. Only for meals the caller can see (published menus; moderators also drafts). An empty page
+         *     when the dormitory turned comments off (docs/DECISIONS.md T-73).
          */
         get: operations["listComments"];
         put?: never;
         /**
          * Comment on a meal
-         * @description Only on published meals. Returns `403 feature_disabled` when the dormitory turned comments off
-         *     and `403 suspended` for suspended users. Earlier commenters of the meal are notified.
+         * @description Only on published meals, at any time (no rating window). Plain text, 1–2000 characters after trimming.
+         *     Returns `403 feature_disabled` when the dormitory turned comments off and `403 suspended` for suspended
+         *     users. Earlier commenters of the meal are notified (`comment.created`, grouped per meal while unread).
          */
         post: operations["createComment"];
         delete?: never;
@@ -1317,15 +1429,16 @@ export interface paths {
         post?: never;
         /**
          * Delete a comment
-         * @description The author can delete their own comment. Moderators can remove any comment; the removal is
-         *     audit-logged and the author is notified.
+         * @description The author can delete their own comment. Moderators can remove comments of members ranked below them;
+         *     the removal is audit-logged and the author is notified (`moderation.content_removed`).
          */
         delete: operations["deleteComment"];
         options?: never;
         head?: never;
         /**
          * Edit my comment
-         * @description Only the author can edit; other members receive `403`.
+         * @description Only the author can edit, within 15 minutes of posting (`409 conflict` later); other members receive `403`.
+         *     `403 feature_disabled` when comments are off.
          */
         patch: operations["updateComment"];
         trace?: never;
@@ -2108,10 +2221,15 @@ export interface components {
             /** @description True on a new instance without any account, until the first administrator is created with `completeSetup`. */
             setup_required: boolean;
             /**
-             * @description True when the operator configured an Unsplash access key, so dormitories can show internet photos for
-             *     dishes without a user photo (docs/DECISIONS.md T-69).
+             * @description True when at least one internet photo source is available on this instance, so dormitories can show
+             *     internet photos for dishes without a user photo (docs/DECISIONS.md T-69, T-74).
              */
             stock_photos_available: boolean;
+            /**
+             * @description Sources this instance can use: `wikimedia` and `openverse` need no key; `unsplash`, `pexels` and `pixabay`
+             *     only when the operator set their key.
+             */
+            stock_photo_sources_available: components["schemas"]["StockPhotoSource"][];
             /** @constant */
             api_version: "v1";
             server_version: string;
@@ -2419,45 +2537,55 @@ export interface components {
         PhotoVoteRequest: {
             value: components["schemas"]["PhotoVoteValue"];
         };
+        /** @enum {string} */
+        StockPhotoSource: "unsplash" | "wikimedia" | "openverse" | "pexels" | "pixabay";
         /**
-         * @description Photo from Unsplash chosen for a dish name of the dormitory (docs/DECISIONS.md T-69). Unsplash's API terms
-         *     apply: clients load the image directly from `image_url` / `thumb_url` (hotlinking, no copies), show the
-         *     attribution "Photo: <author_name> / Unsplash" linking to `author_url` and `photo_url` wherever the image is
-         *     shown (also on cards), and mark the image as an internet photo. When the image fails to load, clients show
-         *     the placeholder.
+         * @description Internet photo chosen for a dish name of the dormitory (docs/DECISIONS.md T-69, T-74). Wherever the image is
+         *     shown (also on cards) clients mark it as an internet photo and show the credit
+         *     "<author_name> / <source name> · <license_name>" with links to `author_url`, `photo_url` and, when not null,
+         *     `license_url`. Unsplash photos are loaded directly from `https://images.unsplash.com/` (Unsplash's terms
+         *     require hotlinking); every other source is served by this server under a same-origin relative path
+         *     (`getStockImage`, login required like user photos). When the image fails to load, clients show the
+         *     placeholder.
          */
         StockPhoto: {
-            /** @constant */
-            source: "unsplash";
-            /**
-             * Format: uri
-             * @description About 1080 px wide. Clients load only `https://images.unsplash.com/` URLs.
-             */
+            source: components["schemas"]["StockPhotoSource"];
+            /** @description About 1080 px wide. Either an Unsplash image URL or a same-origin path of `getStockImage`. */
             image_url: string;
-            /**
-             * Format: uri
-             * @description About 400 px wide.
-             */
+            /** @description About 400 px wide. */
             thumb_url: string;
             width: number;
             height: number;
             /** @description Dominant colour, usable as the background while loading. */
             color: string | null;
+            /** @description Plain text (the server strips markup, control and format characters); never render it as HTML. */
             author_name: string;
             /**
              * Format: uri
-             * @description The photographer's Unsplash profile (with the referral parameters).
+             * @description The author's page at the source, or the photo's page when the source has none.
              */
             author_url: string;
             /**
              * Format: uri
-             * @description The photo's page on Unsplash (with the referral parameters).
+             * @description The photo's page at the source (Unsplash links carry the referral parameters).
              */
             photo_url: string;
+            /** @description Plain text, for example "Unsplash License", "CC BY-SA 4.0", "CC0", "Public domain", "Pexels License". */
+            license_name: string;
+            /** Format: uri */
+            license_url: string | null;
         };
+        /**
+         * @description A search result. For sources other than Unsplash `image_url` and `thumb_url` are same-origin paths of
+         *     `getStockPhotoPreview` (signed by the server, valid for an hour) until the photo is chosen. `unsplash_id` is
+         *     set only for Unsplash (older clients).
+         */
         StockPhotoCandidate: components["schemas"]["StockPhoto"] & {
-            unsplash_id: components["schemas"]["UnsplashId"];
+            source_id: components["schemas"]["StockPhotoSourceId"];
+            unsplash_id?: components["schemas"]["UnsplashId"];
         };
+        /** @description The photo's identifier at its source (Wikimedia Commons uses the page id). */
+        StockPhotoSourceId: string;
         UnsplashId: string;
         StockPhotoSearchResult: {
             data: components["schemas"]["StockPhotoCandidate"][];
@@ -2466,15 +2594,25 @@ export interface components {
             /** @description Dish name as on the menu; matched case-insensitively with collapsed spaces. */
             dish_name: string;
             /**
-             * @description `unsplash`: use the photo `unsplash_id` for this dish name. `none`: never show an internet photo for this
-             *     dish name. `auto`: forget the choice; the server picks a photo automatically again.
+             * @description `photo`: use the photo `source_id` of `source` for this dish name. `unsplash`: the same with
+             *     `unsplash_id` (older clients). `none`: never show an internet photo for this dish name. `auto`: forget
+             *     the choice; the server picks a photo automatically again (with `search_words` when given).
              * @enum {string}
              */
-            mode: "unsplash" | "none" | "auto";
+            mode: "photo" | "unsplash" | "none" | "auto";
             unsplash_id?: components["schemas"]["UnsplashId"];
+            source?: components["schemas"]["StockPhotoSource"];
+            source_id?: components["schemas"]["StockPhotoSourceId"];
+            /**
+             * @description Only with `auto`: words the automatic search uses for this dish name instead of the built-in translation
+             *     (for example "cottage cheese bar"). `null` removes the override; omitted keeps it.
+             */
+            search_words?: string | null;
         };
         StockPhotoEntry: {
             dish_name: string;
+            /** @description The moderator's search words for this dish name, or null for the built-in translation. */
+            search_words: string | null;
             /**
              * @description `auto`: picked by the server; `chosen`: picked by a moderator; `none`: no internet photo for this name;
              *     `pending`: the automatic search is queued; `broken`: the photo is no longer available.
@@ -2486,12 +2624,20 @@ export interface components {
         };
         DormitorySettings: {
             comments_enabled: boolean;
+            /** @description Off hides every photo of the dormitory (user and internet photos) and refuses uploads. */
             photos_enabled: boolean;
+            /** @description Members may upload meal photos (default true). Existing photos stay visible when off. */
+            user_photo_uploads_enabled: boolean;
             /**
-             * @description Show Unsplash photos for dishes without a user photo (default true). Effective only when the instance
-             *     offers them (`InstanceMeta.stock_photos_available`).
+             * @description Show internet photos for dishes without a user photo (default true). Effective only when the instance
+             *     offers at least one source (`InstanceMeta.stock_photos_available`).
              */
             stock_photos_enabled: boolean;
+            /**
+             * @description Enabled internet photo sources in priority order (default: every source the instance offers). Sources the
+             *     instance does not offer are ignored.
+             */
+            stock_photo_sources: components["schemas"]["StockPhotoSource"][];
             /** @description Days after the menu date during which meals can be rated; null = no limit. */
             rating_window_days: number | null;
         };
@@ -2541,7 +2687,10 @@ export interface components {
         DormitorySettingsInput: {
             comments_enabled?: boolean;
             photos_enabled?: boolean;
+            user_photo_uploads_enabled?: boolean;
             stock_photos_enabled?: boolean;
+            /** @description Must name only sources the instance offers (`422` otherwise); an empty list disables all. */
+            stock_photo_sources?: components["schemas"]["StockPhotoSource"][];
             rating_window_days?: number | null;
         };
         CreateDormitoryRequest: {
@@ -2768,6 +2917,20 @@ export interface components {
             urls: components["schemas"]["PhotoUrls"];
             review: components["schemas"]["PhotoReview"];
         };
+        /**
+         * @description How the cover is chosen (`setMealCover`): `auto` by the community review, `photo` pinned by a moderator,
+         *     `none` no cover and no internet photo.
+         * @enum {string}
+         */
+        MealCoverMode: "auto" | "photo" | "none";
+        SetMealCoverRequest: {
+            mode: components["schemas"]["MealCoverMode"];
+            photo_id?: components["schemas"]["Uuid"];
+        };
+        MemberPreferences: {
+            /** @description Meal periods the member does not want to see (for example only dinner is paid for). */
+            hidden_meal_periods: components["schemas"]["MealPeriod"][];
+        };
         MealSummary: {
             id: components["schemas"]["Uuid"];
             menu_id: components["schemas"]["Uuid"];
@@ -2784,8 +2947,9 @@ export interface components {
             comment_count: number;
             photo_count: number;
             cover_photo: components["schemas"]["PhotoRef"] | null;
+            cover_mode: components["schemas"]["MealCoverMode"];
             /**
-             * @description Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo is the cover,
+             * @description Illustrative internet photo for a dish without a user photo; null when a user photo is the cover,
              *     when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
              *     `cover_photo` first, then `stock_photo`, then the placeholder.
              */
@@ -2811,8 +2975,9 @@ export interface components {
             comment_count: number;
             photo_count: number;
             cover_photo: components["schemas"]["PhotoRef"] | null;
+            cover_mode: components["schemas"]["MealCoverMode"];
             /**
-             * @description Illustrative internet photo (Unsplash) for a dish without a user photo; null when a user photo is the cover,
+             * @description Illustrative internet photo for a dish without a user photo; null when a user photo is the cover,
              *     when the feature is off (instance or dormitory) or when no suitable photo is known yet. Clients show
              *     `cover_photo` first, then `stock_photo`, then the placeholder.
              */
@@ -4043,6 +4208,62 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    getMyDormitoryPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The preferences (defaults when never saved). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPreferences"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
+    updateMyDormitoryPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberPreferences"];
+            };
+        };
+        responses: {
+            /** @description The saved preferences. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberPreferences"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     listMySessions: {
         parameters: {
             query?: never;
@@ -5164,6 +5385,7 @@ export interface operations {
         parameters: {
             query: {
                 q: string;
+                source?: components["schemas"]["StockPhotoSource"];
             };
             header?: never;
             path: {
@@ -5188,6 +5410,56 @@ export interface operations {
             404: components["responses"]["NotFound"];
             429: components["responses"]["TooManyRequests"];
             503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getStockPhotoPreview: {
+        parameters: {
+            query: {
+                u: string;
+                e: number;
+                sig: string;
+            };
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["JpegImage"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getStockImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+                imageId: components["schemas"]["Uuid"];
+                /** @description `thumb` (longest edge 400 px) or `medium` (1080 px), JPEG without metadata. */
+                variant: "thumb" | "medium";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: components["responses"]["JpegImage"];
+            /** @description Not modified (matching `If-None-Match`). */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
         };
     };
     importMenus: {
@@ -5589,6 +5861,39 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
         };
     };
+    setMealCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dormitoryId: components["parameters"]["DormitoryId"];
+                mealId: components["parameters"]["MealId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetMealCoverRequest"];
+            };
+        };
+        responses: {
+            /** @description The meal with its new cover. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MealDetail"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+            429: components["responses"]["TooManyRequests"];
+        };
+    };
     listComments: {
         parameters: {
             query?: {
@@ -5708,6 +6013,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
             429: components["responses"]["TooManyRequests"];
         };

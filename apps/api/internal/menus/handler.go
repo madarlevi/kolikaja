@@ -221,3 +221,23 @@ func (h *Handler) DeleteRecommendation(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// SetCover handles PUT /dormitories/{dormitoryId}/meals/{mealId}/cover.
+func (h *Handler) SetCover(w http.ResponseWriter, r *http.Request) {
+	p, dormitoryID, mealID, err := ids(r, "mealId")
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var req SetCoverRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	meal, err := h.svc.SetCover(r.Context(), p, dormitoryID, mealID, req)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, meal)
+}

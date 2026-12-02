@@ -7,7 +7,7 @@ Generated from `docs/api/openapi.yaml` by `scripts/check-authz-matrix.sh --write
 or the file is out of date. To change a row, change the contract (security, `x-required-role`,
 `x-api-key-scopes`) or the scoping rules in `apps/api/internal/authzmatrix`, then regenerate.
 
-Operations: **117** · dormitory-scoped: **74** · authorization tests implemented: **66** · planned: **42**
+Operations: **122** · dormitory-scoped: **77** · authorization tests implemented: **75** · planned: **38**
 
 Columns
 - **Authentication**: accepted credentials. `+ CSRF` means the `X-CSRF-Token` header is required with the cookie.
@@ -46,6 +46,8 @@ Columns
 | `getMyStats` | `GET /me/stats` | session cookie; bearer | – | – | yes (derived: caller's memberships) | repository query (caller's active memberships) | planned: `TestAuthz_GetMyStats` |
 | `listMyRatings` | `GET /me/ratings` | session cookie; bearer | – | – | yes (derived: caller's memberships) | repository query (caller's active memberships) | planned: `TestAuthz_ListMyRatings` |
 | `listMyDormitories` | `GET /me/dormitories` | session cookie; bearer | – | – | no (caller's own data) | repository query (owner = caller) | `TestAuthz_ListMyDormitories` |
+| `getMyDormitoryPreferences` | `GET /me/dormitories/{dormitoryId}/preferences` | session cookie; bearer | – | member | no (caller's own data) | repository query (owner = caller); own record of the caller | `TestAuthz_GetMyDormitoryPreferences` |
+| `updateMyDormitoryPreferences` | `PUT /me/dormitories/{dormitoryId}/preferences` | session cookie + CSRF; bearer | – | member | no (caller's own data) | repository query (owner = caller); own record of the caller | `TestAuthz_UpdateMyDormitoryPreferences` |
 | `listMySessions` | `GET /me/sessions` | session cookie; bearer | – | – | no (caller's own data) | repository query (owner = caller) | planned: `TestAuthz_ListMySessions` |
 | `revokeMySession` | `DELETE /me/sessions/{sessionId}` | session cookie + CSRF; bearer | – | – | no (caller's own data) | repository query (owner = caller); owner check: session of the caller | planned: `TestAuthz_RevokeMySession` |
 | `revokeOtherSessions` | `POST /me/sessions/revoke-others` | session cookie + CSRF; bearer | – | – | no (caller's own data) | repository query (owner = caller) | planned: `TestAuthz_RevokeOtherSessions` |
@@ -86,6 +88,8 @@ Columns
 | `getWeekMenus` | `GET /dormitories/{dormitoryId}/menus/week` | session cookie; bearer; API key (menus:read, menus:write) | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_GetWeekMenus` |
 | `setStockPhoto` | `PUT /dormitories/{dormitoryId}/stock-photos` | session cookie + CSRF; bearer | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_SetStockPhoto` |
 | `searchStockPhotos` | `GET /dormitories/{dormitoryId}/stock-photos/search` | session cookie; bearer | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_SearchStockPhotos` |
+| `getStockPhotoPreview` | `GET /dormitories/{dormitoryId}/stock-photos/preview` | session cookie; bearer | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id; server-signed URL of an allowlisted source host | `TestAuthz_GetStockPhotoPreview` |
+| `getStockImage` | `GET /dormitories/{dormitoryId}/stock-images/{imageId}/{variant}` | session cookie; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_GetStockImage` |
 | `importMenus` | `POST /dormitories/{dormitoryId}/menus/import` | session cookie + CSRF; bearer; API key (menus:write) | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_ImportMenus` |
 | `getMenu` | `GET /dormitories/{dormitoryId}/menus/{menuId}` | session cookie; bearer; API key (menus:read, menus:write) | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_GetMenu` |
 | `updateMenu` | `PATCH /dormitories/{dormitoryId}/menus/{menuId}` | session cookie + CSRF; bearer; API key (menus:write) | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_UpdateMenu` |
@@ -99,10 +103,11 @@ Columns
 | `deleteMyRating` | `DELETE /dormitories/{dormitoryId}/meals/{mealId}/my-rating` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id; own record of the caller | `TestAuthz_DeleteMyRating` |
 | `putMyRecommendation` | `PUT /dormitories/{dormitoryId}/meals/{mealId}/my-recommendation` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id; own record of the caller | `TestAuthz_PutMyRecommendation` |
 | `deleteMyRecommendation` | `DELETE /dormitories/{dormitoryId}/meals/{mealId}/my-recommendation` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id; own record of the caller | `TestAuthz_DeleteMyRecommendation` |
-| `listComments` | `GET /dormitories/{dormitoryId}/meals/{mealId}/comments` | session cookie; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | planned: `TestAuthz_ListComments` |
-| `createComment` | `POST /dormitories/{dormitoryId}/meals/{mealId}/comments` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | planned: `TestAuthz_CreateComment` |
-| `updateComment` | `PATCH /dormitories/{dormitoryId}/comments/{commentId}` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id; owner check: author only | planned: `TestAuthz_UpdateComment` |
-| `deleteComment` | `DELETE /dormitories/{dormitoryId}/comments/{commentId}` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id; owner check: author, or moderator | planned: `TestAuthz_DeleteComment` |
+| `setMealCover` | `PUT /dormitories/{dormitoryId}/meals/{mealId}/cover` | session cookie + CSRF; bearer | – | moderator | yes (path) | both: service membership/role check + repository query by dormitory_id; photo must be a ready photo of the meal | `TestAuthz_SetMealCover` |
+| `listComments` | `GET /dormitories/{dormitoryId}/meals/{mealId}/comments` | session cookie; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_ListComments` |
+| `createComment` | `POST /dormitories/{dormitoryId}/meals/{mealId}/comments` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_CreateComment` |
+| `updateComment` | `PATCH /dormitories/{dormitoryId}/comments/{commentId}` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id; owner check: author only, within 15 minutes | `TestAuthz_UpdateComment` |
+| `deleteComment` | `DELETE /dormitories/{dormitoryId}/comments/{commentId}` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id; owner check: author, or moderator ranked above the author | `TestAuthz_DeleteComment` |
 | `listMealPhotos` | `GET /dormitories/{dormitoryId}/meals/{mealId}/photos` | session cookie; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_ListMealPhotos` |
 | `createPhotoUpload` | `POST /dormitories/{dormitoryId}/meals/{mealId}/photos` | session cookie + CSRF; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_CreatePhotoUpload` |
 | `listDormitoryPhotos` | `GET /dormitories/{dormitoryId}/photos` | session cookie; bearer | – | member | yes (path) | both: service membership/role check + repository query by dormitory_id | `TestAuthz_ListDormitoryPhotos` |

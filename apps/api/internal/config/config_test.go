@@ -213,13 +213,49 @@ func TestLogValueHasNoSecrets(t *testing.T) {
 	}
 }
 
+func TestStockPhotoSources(t *testing.T) {
+	key := "test-key" //nolint:gosec // #nosec G101 -- fake key for the test.
+	e := base()
+	e["STOCK_PHOTO_SOURCES"] = "pixabay, unsplash,pexels,pixabay"
+	e["PEXELS_API_KEY"], e["PIXABAY_API_KEY_FILE"], e["PIXABAY_REQUESTS_PER_HOUR"] = key, "/run/secrets/pixabay", "7"
+	c, err := Load(env(e), files(map[string]string{"/run/secrets/pixabay": key + "\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Unsplash is allowed but has no key; the order is the operator's, duplicates are dropped.
+	if got := strings.Join(c.OfferedStockSources(), ","); got != "pixabay,pexels" || c.PixabayAPIKey != key || c.SourceRequestsPerHour["pixabay"] != 7 {
+		t.Errorf("configured: %q %q %v", got, c.PixabayAPIKey, c.SourceRequestsPerHour)
+	}
+	if s := c.LogValue().String(); strings.Contains(s, key) {
+		t.Errorf("key in log value: %s", s)
+	}
+	e = base()
+	e["STOCK_PHOTO_SOURCES"] = "none"
+	if c, err = Load(env(e), files(nil)); err != nil || c.StockPhotosAvailable() {
+		t.Errorf("none: %v %v", err, c.OfferedStockSources())
+	}
+	for name, value := range map[string]string{
+		"STOCK_PHOTO_SOURCES":         "wikimedia,flickr",
+		"PEXELS_API_KEY":              "has space in it",
+		"PIXABAY_API_KEY":             "short",
+		"OPENVERSE_REQUESTS_PER_HOUR": "0",
+	} {
+		e = base()
+		e[name] = value
+		if _, err := Load(env(e), files(nil)); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s=%q: want error, got %v", name, value, err)
+		}
+	}
+}
+
 func TestUnsplashSettings(t *testing.T) {
 	c, err := Load(env(base()), files(nil))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.StockPhotosAvailable() || c.UnsplashAppName != "kolikaja" || c.UnsplashRequestsPerHour != 40 {
-		t.Errorf("defaults: available=%v app=%q budget=%d", c.StockPhotosAvailable(), c.UnsplashAppName, c.UnsplashRequestsPerHour)
+	// Without keys only the keyless sources are offered.
+	if got := strings.Join(c.OfferedStockSources(), ","); got != "wikimedia,openverse" || c.UnsplashAppName != "kolikaja" || c.UnsplashRequestsPerHour != 40 {
+		t.Errorf("defaults: sources=%q app=%q budget=%d", got, c.UnsplashAppName, c.UnsplashRequestsPerHour)
 	}
 
 	key := "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-abcd" //nolint:gosec // #nosec G101 -- fake key for the test.

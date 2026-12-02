@@ -68,8 +68,12 @@ func TestName(operationID string) string {
 type extraCheck struct{ operationID, note string }
 
 var extraCheckList = []extraCheck{
-	{"updateComment", "owner check: author only"},
-	{"deleteComment", "owner check: author, or moderator"},
+	{"updateComment", "owner check: author only, within 15 minutes"},
+	{"deleteComment", "owner check: author, or moderator ranked above the author"},
+	{"getMyDormitoryPreferences", "own record of the caller"},
+	{"updateMyDormitoryPreferences", "own record of the caller"},
+	{"setMealCover", "photo must be a ready photo of the meal"},
+	{"getStockPhotoPreview", "server-signed URL of an allowlisted source host"},
 	{"deletePhoto", "owner check: uploader, or moderator"},
 	{"votePhoto", "not on own photos (403)"},
 	{"deletePhotoVote", "own vote only"},

@@ -3,7 +3,7 @@
 //
 // Meal poster card (DESIGN §4.1): 3:4 photo area, name over a scrim, community average with its
 // count, recommendation share from 3 votes, and the caller's own rating. One link, one focus stop.
-import { Star, ThumbsUp } from "lucide-react";
+import { MessageSquare, Star, ThumbsUp } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router";
 import type { Schemas } from "@/api/client";
@@ -12,7 +12,7 @@ import { cn } from "@/lib/cn";
 import { useState } from "react";
 import { useDormitoryContext } from "@/app/Layout";
 import { ReportButton } from "@/features/photos/ReportDialog";
-import { MealImage, StockAttribution, usableStockPhoto, type MealImageStatus } from "./MealImage";
+import { MealImage, shownStockPhoto, StockAttribution, type MealImageStatus } from "./MealImage";
 
 type Meal = Schemas["MealSummary"];
 
@@ -49,7 +49,7 @@ export function StatsLine({ stats, compact = false }: { stats: Schemas["MealStat
 export function MealCard({ meal, href, compact = false }: { meal: Meal; href: string; compact?: boolean }) {
   const { t } = useTranslation();
   const [imageStatus, setImageStatus] = useState<MealImageStatus>("loading");
-  const stock = meal.cover_photo === null ? usableStockPhoto(meal.stock_photo) : null;
+  const stock = shownStockPhoto(meal);
   const { dormitoryId } = useDormitoryContext();
   return (
     <li className="relative overflow-hidden rounded-card bg-surface">
@@ -63,6 +63,12 @@ export function MealCard({ meal, href, compact = false }: { meal: Meal; href: st
         </div>
         <div className="flex flex-col gap-1 p-3">
           <StatsLine stats={meal.stats} compact={compact} />
+          {meal.comment_count > 0 && (
+            <span className="tabular flex items-center gap-1 text-xs text-muted">
+              <MessageSquare size={14} aria-hidden="true" />
+              {t("comments.count", { count: meal.comment_count })}
+            </span>
+          )}
           {meal.my_rating !== null && (
             <span className="text-xs text-muted">
               {t("stats.mine")}: <span className="font-semibold text-fg">{meal.my_rating}</span>
