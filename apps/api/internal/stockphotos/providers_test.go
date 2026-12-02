@@ -639,3 +639,27 @@ func TestPreviewDownloadsAreBounded(t *testing.T) {
 		t.Errorf("with all slots taken: %v", err)
 	}
 }
+
+// The pattern guard in web.do must accept exactly what allowedHost accepts.
+func TestHostPatternMatchesAllowedHost(t *testing.T) {
+	hosts := []string{"upload.wikimedia.org", "api.openverse.org"}
+	re := hostPattern(hosts)
+	for _, u := range []string{
+		"https://upload.wikimedia.org/a.jpg",
+		"https://upload.wikimedia.org",
+		"https://api.openverse.org/v1/images/?q=x",
+		"https://upload.wikimedia.org?x=1",
+		"http://upload.wikimedia.org/a.jpg",
+		"https://upload.wikimedia.org.evil.example/a.jpg",
+		"https://upload.wikimedia.org@evil.example/a.jpg",
+		"https://user@upload.wikimedia.org/a.jpg",
+		"https://upload.wikimedia.org:8443/a.jpg",
+		"https://uploadxwikimedia.org/a.jpg",
+		"https://evil.example/upload.wikimedia.org",
+	} {
+		_, ok := allowedHost(u, hosts...)
+		if got := re.MatchString(u); got != ok {
+			t.Errorf("%s: pattern %v, allowedHost %v", u, got, ok)
+		}
+	}
+}

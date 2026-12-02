@@ -32,6 +32,17 @@ const (
 // SourceNames are the known sources in the contract's order.
 var SourceNames = []string{SourceUnsplash, SourceWikimedia, SourceOpenverse, SourcePexels, SourcePixabay}
 
+// sourceLabel returns the constant name of a known source, or "unknown", so log lines never carry
+// text from a request.
+func sourceLabel(src string) string {
+	for _, n := range SourceNames {
+		if n == src {
+			return n
+		}
+	}
+	return "unknown"
+}
+
 // source is one internet photo service. Every implementation checks each URL of its answers
 // against its own host allowlist before the server fetches or stores it (SSRF guard).
 type source interface {
@@ -96,10 +107,25 @@ func allowedHost(raw string, hosts ...string) (*url.URL, bool) {
 	return u, true
 }
 
+// hostPattern matches https URLs whose host is exactly one of hosts (no credentials, no port):
+// the host must be followed by a path, query, fragment or the end of the URL.
+func hostPattern(hosts []string) *regexp.Regexp {
+	quoted := make([]string, len(hosts))
+	for i, h := range hosts {
+		quoted[i] = regexp.QuoteMeta(h)
+	}
+	return regexp.MustCompile(`^https://(?:` + strings.Join(quoted, "|") + `)(?:[/?#]|$)`)
+}
+
 // do sends a GET request. Errors never contain the URL (some services take the key in the
 // query string).
 func (w *web) do(ctx context.Context, rawURL string, hosts []string, header http.Header) (*http.Response, error) {
 	if _, ok := allowedHost(rawURL, hosts...); !ok {
+		return nil, ErrUnusable
+	}
+	// The same host check as a pattern match, which static analysis (CodeQL) recognizes as a
+	// request-forgery guard.
+	if !hostPattern(hosts).MatchString(rawURL) {
 		return nil, ErrUnusable
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)

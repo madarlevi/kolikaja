@@ -982,7 +982,7 @@ func (s *Service) Search(ctx context.Context, p principal.Principal, dormitoryID
 		}
 	}
 	if err != nil {
-		s.logger.WarnContext(ctx, "stock photos: moderator search failed", "source", src, "error", err)
+		s.logger.WarnContext(ctx, "stock photos: moderator search failed", "source", sourceLabel(src), "error", err)
 		return SearchResult{}, upstream(err)
 	}
 	out := SearchResult{Data: make([]Candidate, 0, len(list))}
@@ -1097,7 +1097,7 @@ func (s *Service) Set(ctx context.Context, p principal.Principal, dormitoryID uu
 			return Entry{}, v.Err()
 		}
 		if err != nil {
-			s.logger.WarnContext(ctx, "stock photos: photo lookup failed", "source", src, "error", err)
+			s.logger.WarnContext(ctx, "stock photos: photo lookup failed", "source", sourceLabel(src), "error", err)
 			return Entry{}, upstream(err)
 		}
 	}
