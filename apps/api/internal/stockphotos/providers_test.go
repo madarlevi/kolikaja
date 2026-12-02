@@ -365,9 +365,10 @@ func TestPlan(t *testing.T) {
 		eff   []string
 		want  string
 	}{
-		{"Gulyásleves", nil, all, "wikimedia:Gulyásleves::gulyásleves | wikimedia:goulash soup:: | openverse:goulash soup:: | unsplash:goulash soup::"},
-		{"Gulyásleves", &words, all, "wikimedia:beef goulash:: | openverse:beef goulash:: | unsplash:beef goulash::"},
-		{"Xyzzy", nil, all, "wikimedia:Xyzzy::xyzzy | unsplash:Xyzzy:hu: | unsplash:Xyzzy food:: | openverse:Xyzzy::xyzzy"},
+		// Wikimedia Commons only with English words, and its titles must match them.
+		{"Gulyásleves", nil, all, "wikimedia:goulash soup::goulash soup | openverse:goulash soup:: | unsplash:goulash soup::"},
+		{"Gulyásleves", &words, all, "wikimedia:beef goulash::beef goulash | openverse:beef goulash:: | unsplash:beef goulash::"},
+		{"Xyzzy", nil, all, "unsplash:Xyzzy:hu: | unsplash:Xyzzy food:: | openverse:Xyzzy::Xyzzy"},
 		{"Xyzzy", nil, []string{SourcePexels}, ""},
 		{"Tej", nil, []string{SourceUnsplash}, "unsplash:milk::"},
 	} {
@@ -395,7 +396,7 @@ func TestCandidates(t *testing.T) {
 	if got := ids(candidates(list, "")); got != "landscape,other,part,portrait" {
 		t.Errorf("no match = %s", got)
 	}
-	if got := ids(candidates(list, Key("Gulyásleves"))); got != "landscape,portrait" {
+	if got := ids(candidates(list, "Gulyásleves")); got != "landscape,part,portrait" {
 		t.Errorf("match = %s", got)
 	}
 }
@@ -521,5 +522,120 @@ func TestNewSources(t *testing.T) {
 			t.Errorf("New(%+v).Sources() = %q, want %q", c.o.Sources, got, c.want)
 		}
 		_ = s.Close()
+	}
+}
+
+func TestTitleMatches(t *testing.T) {
+	for _, c := range []struct {
+		title, query string
+		want         bool
+	}{
+		{"Goulash soup in Szeged", "goulash soup", true},
+		{"Hungarian goulash soups", "goulash soup", true},
+		{"GOULASH-SOUP.jpg", "Goulash soup", true},
+		{"Soup kitchen", "goulash soup", false},
+		{"Goulash", "goulash soup", false},
+		{"Túrós csusza tepertővel", "túrós csusza", true},
+		{"Turos csusza", "túrós csusza", false},
+		{"Anything", "a of", false}, // no word of three letters: no match
+		{"", "soup", false},
+	} {
+		if got := titleMatches(c.title, c.query); got != c.want {
+			t.Errorf("titleMatches(%q, %q) = %v", c.title, c.query, got)
+		}
+	}
+}
+
+func TestPlainTextDropsControlAndFormat(t *testing.T) {
+	for in, want := range map[string]string{
+		"<b>Kati</b> &amp; Co":         "Kati & Co",
+		"Anna\u202e evil\u202c":        "Anna evil",
+		"Zero\u200bwidth\u2066x\u2069": "Zerowidthx",
+		"tab\there\r\nnew  line":       "tab here new line",
+		"&#x202E;reversed":             "reversed",
+		"soft\u00adhyphen\ufeff":       "softhyphen",
+		"   ":                          "",
+		"<span>\u0007bell</span>":      "bell",
+		"Ünnepi &lt;script&gt; név":    "Ünnepi <script> név",
+		strings.Repeat("é", 250):       strings.Repeat("é", 200),
+	} {
+		if got := plainText(in, 200); got != want {
+			t.Errorf("plainText(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestPreviewCache(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	c := newPreviewCache(10)
+	c.put("a", []byte("aaaa"), now)
+	c.put("b", []byte("bbbb"), now)
+	if _, ok := c.get("a", now); !ok {
+		t.Fatal("a missing")
+	}
+	c.put("c", []byte("cccc"), now) // over 10 bytes: the least recently used (b) goes
+	if _, ok := c.get("b", now); ok {
+		t.Error("b kept beyond the byte limit")
+	}
+	if _, ok := c.get("a", now); !ok {
+		t.Error("a (recently used) dropped")
+	}
+	if _, ok := c.get("c", now.Add(previewTTL)); ok {
+		t.Error("expired entry served")
+	}
+	c.put("big", make([]byte, 11), now)
+	if _, ok := c.get("big", now); ok || c.bytes > c.max {
+		t.Errorf("oversized entry cached (%d bytes)", c.bytes)
+	}
+	if previewKey("wikimedia", "https://x") == previewKey("pexels", "https://x") {
+		t.Error("the key does not include the source")
+	}
+}
+
+func TestPreviewDownloadsAreCachedAndBudgeted(t *testing.T) {
+	src := testJPEG(t, 800, 600)
+	var downloads int
+	net := &fakeNet{handle: func(r *http.Request) (int, http.Header, []byte) {
+		downloads++
+		return 200, http.Header{"Content-Type": {"image/jpeg"}}, src
+	}}
+	now := time.Unix(1_800_000_000, 0)
+	s := New(nil, Options{Sources: []string{SourceWikimedia}, DataDir: t.TempDir(), HTTPClient: net.client(),
+		Budgets: map[string]int{SourceWikimedia: 1}, Now: func() time.Time { return now }})
+	t.Cleanup(func() { _ = s.Close() })
+	// Previews do not use the source's API budget (here 1 an hour), only the preview budget.
+	s.previewBudget = newBudget(2, s.now)
+	fetch := func(u string) error {
+		_, err := s.previewImage(context.Background(), SourceWikimedia, u)
+		return err
+	}
+	for range 5 {
+		if err := fetch("https://upload.wikimedia.org/a.jpg"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if downloads != 1 {
+		t.Errorf("%d downloads for one replayed preview", downloads)
+	}
+	_ = fetch("https://upload.wikimedia.org/b.jpg")
+	var budget ErrBudget
+	if err := fetch("https://upload.wikimedia.org/c.jpg"); !errors.As(err, &budget) {
+		t.Errorf("third distinct preview with a preview budget of 2: %v", err)
+	}
+}
+
+func TestPreviewDownloadsAreBounded(t *testing.T) {
+	s := New(nil, Options{Sources: []string{SourceWikimedia}, DataDir: t.TempDir(), HTTPClient: (&fakeNet{handle: func(*http.Request) (int, http.Header, []byte) {
+		t.Error("downloaded while every slot was taken")
+		return 500, nil, nil
+	}}).client()})
+	t.Cleanup(func() { _ = s.Close() })
+	for range previewSlots {
+		s.slots <- struct{}{}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := s.previewImage(ctx, SourceWikimedia, "https://upload.wikimedia.org/a.jpg"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("with all slots taken: %v", err)
 	}
 }

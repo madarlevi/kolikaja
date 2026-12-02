@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -175,14 +176,22 @@ var (
 // plainText turns an HTML fragment (Wikimedia's Artist field) into plain text of at most
 // maxRunes characters.
 func plainText(s string, maxRunes int) string {
-	s = html.UnescapeString(tagPattern.ReplaceAllString(s, " "))
+	return cleanText(html.UnescapeString(tagPattern.ReplaceAllString(s, " ")), maxRunes)
+}
+
+// cleanText collapses white space, drops control and format characters and keeps at most
+// maxRunes characters of a plain-text value.
+func cleanText(s string, maxRunes int) string {
 	s = strings.TrimSpace(spacePattern.ReplaceAllString(s, " "))
+	// Control and format characters (bidi overrides and isolates, zero-width characters) are
+	// dropped after unescaping, so an author name cannot reorder or hide the credit around it.
 	s = strings.Map(func(r rune) rune {
-		if r < 0x20 || r == 0x7f {
+		if unicode.Is(unicode.Cc, r) || unicode.Is(unicode.Cf, r) {
 			return -1
 		}
 		return r
 	}, s)
+	s = strings.TrimSpace(spacePattern.ReplaceAllString(s, " "))
 	if utf8.RuneCountInString(s) > maxRunes {
 		s = strings.TrimSpace(string([]rune(s)[:maxRunes]))
 	}

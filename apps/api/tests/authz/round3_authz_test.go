@@ -106,6 +106,19 @@ func TestAuthz_UpdateComment(t *testing.T) {
 	own := postComment(t, f.memberA, f.dormA, mealA, "Eredeti")
 	_, writeA := keysFor(t, f.dormA, f.adminA)
 	body := map[string]any{"body": "Javított"}
+	// A suspended author and a dormitory that switched comments off.
+	tm := newTeam(t)
+	tmMeal := pastMeal(t, tm.dorm)
+	suspendedOwn := postComment(t, tm.member, tm.dorm, tmMeal, "Felfüggesztés előtt")
+	offOwn := postComment(t, tm.moderator, tm.dorm, tmMeal, "Kikapcsolás előtt")
+	env.Sanction(t, tm.member, &tm.dorm, "suspension", tm.admin)
+	if res := env.Do(t, http.MethodPatch, dorm(tm.dorm), tm.admin.Token, map[string]any{"settings": map[string]any{"comments_enabled": false}}); res.Status != 200 {
+		t.Fatalf("comments off: %d", res.Status)
+	}
+	krun(t,
+		kcheck{name: "suspended author", user: &tm.member, method: http.MethodPatch, path: comment(tm.dorm, suspendedOwn), body: body, want: 403, code: "suspended"},
+		kcheck{name: "comments off", user: &tm.moderator, method: http.MethodPatch, path: comment(tm.dorm, offOwn), body: body, want: 403, code: "feature_disabled"},
+	)
 	krun(t,
 		kcheck{name: "anonymous", method: http.MethodPatch, path: comment(f.dormA, own), body: body, want: 401},
 		kcheck{name: "member of B", user: &f.outsider, method: http.MethodPatch, path: comment(f.dormA, own), body: body, want: 404},
@@ -128,6 +141,18 @@ func TestAuthz_DeleteComment(t *testing.T) {
 	byMember := postComment(t, f.member2A, f.dormA, mealA, "Tagé")
 	byAdmin := postComment(t, f.adminA, f.dormA, mealA, "Adminé")
 	_, writeA := keysFor(t, f.dormA, f.adminA)
+	tm := newTeam(t)
+	tmMeal := pastMeal(t, tm.dorm)
+	mod2 := env.NewUser(t)
+	env.AddMember(t, tm.dorm, mod2, "moderator")
+	byMod := postComment(t, tm.moderator, tm.dorm, tmMeal, "Moderátoré")
+	suspendedOwn := postComment(t, tm.member, tm.dorm, tmMeal, "Felfüggesztés előtt")
+	env.Sanction(t, tm.member, &tm.dorm, "suspension", tm.admin)
+	krun(t,
+		kcheck{name: "moderator on another moderator's comment", user: &mod2, method: http.MethodDelete, path: comment(tm.dorm, byMod), want: 403},
+		kcheck{name: "suspended author", user: &tm.member, method: http.MethodDelete, path: comment(tm.dorm, suspendedOwn), want: 403, code: "suspended"},
+		kcheck{name: "admin on a moderator's comment", user: &tm.admin, method: http.MethodDelete, path: comment(tm.dorm, byMod), want: 204},
+	)
 	krun(t,
 		kcheck{name: "anonymous", method: http.MethodDelete, path: comment(f.dormA, own), want: 401},
 		kcheck{name: "member of B", user: &f.outsider, method: http.MethodDelete, path: comment(f.dormA, own), want: 404},
@@ -171,6 +196,7 @@ func TestAuthz_UpdateMyDormitoryPreferences(t *testing.T) {
 	krun(t,
 		kcheck{name: "anonymous", method: http.MethodPut, path: prefs(tm.dorm), body: body, want: 401},
 		kcheck{name: "member of B", user: &f.outsider, method: http.MethodPut, path: prefs(tm.dorm), body: body, want: 404},
+		kcheck{name: "former member", user: &f.formerA, method: http.MethodPut, path: prefs(f.dormA), body: body, want: 404},
 		kcheck{name: "an API key with menus:write", key: writeA, method: http.MethodPut, path: prefs(f.dormA), body: body, want: 403},
 		kcheck{name: "unknown period", user: &tm.member, method: http.MethodPut, path: prefs(tm.dorm), body: map[string]any{"hidden_meal_periods": []string{"brunch"}}, want: 422},
 		kcheck{name: "forged user field", user: &tm.member, method: http.MethodPut, path: prefs(tm.dorm),
@@ -195,6 +221,9 @@ func TestAuthz_SetMealCover(t *testing.T) {
 	otherMealA := pastMeal(t, f.dormA)
 	photoOtherMeal := env.InsertPhoto(t, f.dormA, otherMealA, f.member2A, "approved", now)
 	photoB := env.InsertPhoto(t, f.dormB, mealB, f.outsider, "approved", now)
+	removed := env.InsertPhoto(t, f.dormA, mealA, f.member2A, "approved", now)
+	env.Exec(t, `UPDATE meal_photos SET status = 'removed', deleted_at = now(), deleted_by = user_id, deletion_reason = 'author' WHERE id = $1`, removed)
+	declined := env.InsertPhoto(t, f.dormA, mealA, f.member2A, "declined", now)
 	_, writeA := keysFor(t, f.dormA, f.adminA)
 	suspended := suspendedAdmin(t, f.dormA, f.adminA)
 	pin := func(id uuid.UUID) map[string]any { return map[string]any{"mode": "photo", "photo_id": id.String()} }
@@ -211,6 +240,8 @@ func TestAuthz_SetMealCover(t *testing.T) {
 		kcheck{name: "B's photo on A's meal", user: &f.moderatorA, method: http.MethodPut, path: path(f.dormA, mealA), body: pin(photoB), want: 422},
 		kcheck{name: "photo of another meal", user: &f.moderatorA, method: http.MethodPut, path: path(f.dormA, mealA), body: pin(photoOtherMeal), want: 422},
 		kcheck{name: "photo mode without photo", user: &f.moderatorA, method: http.MethodPut, path: path(f.dormA, mealA), body: map[string]any{"mode": "photo"}, want: 422},
+		kcheck{name: "removed photo", user: &f.moderatorA, method: http.MethodPut, path: path(f.dormA, mealA), body: pin(removed), want: 422},
+		kcheck{name: "declined photo", user: &f.moderatorA, method: http.MethodPut, path: path(f.dormA, mealA), body: pin(declined), want: 422},
 		kcheck{name: "moderator", user: &f.moderatorA, method: http.MethodPut, path: path(f.dormA, mealA), body: pin(photoA), want: 200},
 		kcheck{name: "admin: none", user: &f.adminA, method: http.MethodPut, path: path(f.dormA, mealA), body: map[string]any{"mode": "none"}, want: 200},
 	)
@@ -220,17 +251,65 @@ func TestAuthz_SetMealCover(t *testing.T) {
 			ID uuid.UUID `json:"id"`
 		} `json:"cover_photo"`
 	}
-	res[11].Decode(t, &detail)
+	if !strings.Contains(string(res[11].Body), "invalid_value") || !strings.Contains(string(res[12].Body), "not_allowed") {
+		t.Errorf("removed: %s; declined: %s", res[11].Body, res[12].Body)
+	}
+	res[13].Decode(t, &detail)
 	if detail.CoverMode != "photo" || detail.Cover == nil || detail.Cover.ID != photoA {
-		t.Errorf("pinned: %s", res[11].Body)
+		t.Errorf("pinned: %s", res[13].Body)
 	}
-	res[12].Decode(t, &detail)
+	res[14].Decode(t, &detail)
 	if detail.CoverMode != "none" || detail.Cover != nil {
-		t.Errorf("none: %s", res[12].Body)
+		t.Errorf("none: %s", res[14].Body)
 	}
+	// A pinned photo still in trial: every member sees it (and can load it); API keys only see
+	// approved photos and fall back to the automatic cover.
+	trialMeal := pastMeal(t, f.dormA)
+	up := env.Upload(t, f.member2A.Token, f.dormA, trialMeal, testenv.JPEG(t, 64, 48))
+	var uploaded struct {
+		ID     uuid.UUID `json:"id"`
+		Review struct {
+			State string `json:"state"`
+		} `json:"review"`
+	}
+	up.Decode(t, &uploaded)
+	trial := uploaded.ID
+	if up.Status != 201 || uploaded.Review.State != "trial" {
+		t.Fatalf("upload: %d %s", up.Status, up.Body)
+	}
+	readA, _ := keysFor(t, f.dormA, f.adminA)
+	krun(t, kcheck{name: "pin a trial photo", user: &f.moderatorA, method: http.MethodPut, path: path(f.dormA, trialMeal), body: pin(trial), want: 200})
+	view := func(key string, u *testenv.User) coverDetail {
+		t.Helper()
+		var d coverDetail
+		token := ""
+		var opts []testenv.RequestOption
+		if u != nil {
+			token = u.Token
+		} else {
+			opts = append(opts, testenv.WithHeader("X-API-Key", key))
+		}
+		env.Do(t, http.MethodGet, meal(f.dormA, trialMeal), token, nil, opts...).Decode(t, &d)
+		return d
+	}
+	if d := view("", &f.memberA); d.Cover == nil || d.Cover.ID != trial || d.CoverMode != "photo" {
+		t.Errorf("member, pinned trial photo: %+v", d)
+	}
+	if d := view(readA, nil); d.Cover != nil && d.Cover.ID == trial {
+		t.Errorf("API key sees a pinned trial photo: %+v", d)
+	}
+	krun(t, kcheck{name: "member loads the pinned trial photo", user: &f.memberA, method: http.MethodGet,
+		path: dorm(f.dormA) + "/photos/" + trial.String() + "/images/thumb", want: 200})
 	if n := env.Count(t, `SELECT count(*) FROM meals WHERE dormitory_id = $1 AND cover_mode <> 'auto'`, f.dormB); n != 0 {
 		t.Errorf("B has %d pinned meals", n)
 	}
+}
+
+type coverDetail struct {
+	CoverMode string `json:"cover_mode"`
+	Cover     *struct {
+		ID uuid.UUID `json:"id"`
+	} `json:"cover_photo"`
 }
 
 // keptCopy makes the team's moderator choose a Wikimedia photo for a dish and returns the
@@ -276,6 +355,24 @@ func TestAuthz_GetStockImage(t *testing.T) {
 		kcheck{name: "member", user: &a.member, method: http.MethodGet, path: img, want: 200},
 		kcheck{name: "member, medium", user: &a.member, method: http.MethodGet, path: strings.TrimSuffix(img, "thumb") + "medium", want: 200},
 		kcheck{name: "member of B, own image", user: &b.member, method: http.MethodGet, path: imgB, want: 200},
+	)
+	// Photos switched off, or the source removed from the dormitory's list: not served.
+	c, d := newTeam(t), newTeam(t)
+	imgC := keptCopy(t, c, 7003, "Képteszt rakott")
+	imgD := keptCopy(t, d, 7004, "Képteszt pörkölt")
+	krun(t,
+		kcheck{name: "before the switch", user: &c.member, method: http.MethodGet, path: imgC, want: 200},
+		kcheck{name: "before the source change", user: &d.member, method: http.MethodGet, path: imgD, want: 200},
+	)
+	if res := env.Do(t, http.MethodPatch, dorm(c.dorm), c.admin.Token, map[string]any{"settings": map[string]any{"photos_enabled": false}}); res.Status != 200 {
+		t.Fatalf("photos off: %d", res.Status)
+	}
+	if res := env.Do(t, http.MethodPatch, dorm(d.dorm), d.admin.Token, map[string]any{"settings": map[string]any{"stock_photo_sources": []string{"unsplash"}}}); res.Status != 200 {
+		t.Fatalf("sources: %d %s", res.Status, res.Body)
+	}
+	krun(t,
+		kcheck{name: "photos off", user: &c.member, method: http.MethodGet, path: imgC, want: 404},
+		kcheck{name: "source removed", user: &d.member, method: http.MethodGet, path: imgD, want: 404},
 	)
 	// An image the dormitory no longer shows is not served.
 	env.Do(t, http.MethodPut, dorm(a.dorm)+"/stock-photos", a.moderator.Token, map[string]any{"dish_name": "Képteszt leves", "mode": "none"})

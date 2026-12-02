@@ -1134,7 +1134,8 @@ export interface paths {
          *     the source's thumbnail (only from the source's own image hosts), re-encodes it without metadata and returns
          *     it, so the moderator's browser never contacts the source and the page needs no extra image hosts. The
          *     parameters come from `StockPhotoCandidate.thumb_url` and are signed by the server (`404` when the signature
-         *     is wrong or older than an hour).
+         *     is wrong or older than an hour). Previews are cached by the server for an hour; downloads count against the
+         *     source's request budget (`429` when used up). The signing key lives in memory: a restart invalidates links.
          */
         get: operations["getStockPhotoPreview"];
         put?: never;
@@ -1370,8 +1371,10 @@ export interface paths {
         /**
          * Choose the cover of a meal
          * @description `auto`: the community review chooses (docs/DECISIONS.md T-71). `photo`: always show the user photo
-         *     `photo_id` (a ready photo of this meal) to everyone, whatever its review state. `none`: show no cover at all,
-         *     not even an internet photo. A pinned photo that is later removed falls back to `auto`.
+         *     `photo_id` (a ready photo of this meal, approved or still in trial) to every member; API keys see it only once
+         *     it is approved. A declined photo cannot be pinned (`422`, field `photo_id`, `not_allowed`); `photo_id` is
+         *     refused with the other modes. `none`: show no cover at all, not even an internet photo. A pinned photo that
+         *     is later removed or declined falls back to `auto` (and `cover_mode` reads `auto`).
          */
         put: operations["setMealCover"];
         post?: never;
@@ -2555,6 +2558,7 @@ export interface components {
             height: number;
             /** @description Dominant colour, usable as the background while loading. */
             color: string | null;
+            /** @description Plain text (the server strips markup, control and format characters); never render it as HTML. */
             author_name: string;
             /**
              * Format: uri
@@ -2566,7 +2570,7 @@ export interface components {
              * @description The photo's page at the source (Unsplash links carry the referral parameters).
              */
             photo_url: string;
-            /** @description For example "Unsplash License", "CC BY-SA 4.0", "CC0", "Public domain", "Pexels License". */
+            /** @description Plain text, for example "Unsplash License", "CC BY-SA 4.0", "CC0", "Public domain", "Pexels License". */
             license_name: string;
             /** Format: uri */
             license_url: string | null;

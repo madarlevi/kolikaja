@@ -526,15 +526,17 @@ optional moderator `search_words`). Package `internal/stockphotos`:
 - **Licenses**: CC0, public domain, CC BY, CC BY-SA and the Unsplash/Pexels/Pixabay licenses; NC, ND, GFDL-only and
   unknown licenses are dropped when results are converted.
 - **Automatic pick** (background worker, never in a request): moderator search words on every source; otherwise the
-  Hungarian name on Wikimedia Commons (title must contain it), then the glossary translation (`glossary.go`,
-  `Translate`) on every source in the dormitory's order; candidates of at least 600 px, landscape first. Unsplash
+  glossary translation (`glossary.go`, `Translate`) on every source in the dormitory's order; Wikimedia Commons is
+  used only with those English words and only for files whose title matches them (`titleMatches`); candidates of at least 600 px, landscape first. Unsplash
   results must load; other photos are downloaded, re-encoded by `photos.Processor` (no metadata) and kept as
   `DATA_DIR/stock/<imageId>/{medium,thumb}.jpg` (`images.go`, `os.Root`). Nothing suitable: retried after 30 days;
   transient errors: after an hour.
 - **Serving**: Unsplash photos are links to `images.unsplash.com`; copies are served by `getStockImage` after the
-  membership check, only while a shown entry of that dormitory uses them. Moderator search previews of copy-based
-  sources go through `getStockPhotoPreview`, which fetches only thumbnail URLs the server signed (HMAC-SHA-256 with a
-  key generated at start, dormitory + source + URL + expiry, one hour).
+  membership check, only while a shown entry of that dormitory uses them and the dormitory has photos, internet
+  photos and that source on. Moderator search previews of copy-based sources go through `getStockPhotoPreview`, which
+  fetches only thumbnail URLs the server signed (HMAC-SHA-256 with a key generated at start, dormitory + source + URL +
+  expiry, one hour; a restart invalidates links), caches the re-encoded previews in memory (LRU, 16 MiB, one hour),
+  downloads at most four at once and counts downloads against the source's budget.
 - **Upkeep**: Unsplash links are checked daily, copies at their source every 30 days (a second definite failure
   replaces an automatic pick or marks a moderator's choice broken); replaced copies are deleted at once, orphans by
   a daily sweep; entries unused for 180 days are removed (moderators' decisions stay).
@@ -603,7 +605,8 @@ one bucket, so Compose always sets it.
 | `image` | user | 600/min |
 | `invitation` | user and IP | 10/hour (protects 80-bit codes against guessing) |
 | `export` | user | 5/hour |
-| `stock-photos` | user | 20/hour (`searchStockPhotos`, `setStockPhoto`); moderators together may use at most half of the instance's budget of each source (T-69, T-74). `getStockImage` and `getStockPhotoPreview` use the `image` bucket |
+| `stock-photos` | user | 20/hour (`searchStockPhotos`, `setStockPhoto`); moderators together may use at most half of the instance's budget of each source (T-69, T-74). `getStockImage` uses the `image` bucket |
+| `stock-preview` | user | 120/hour (`getStockPhotoPreview`); real downloads also count against an instance-wide budget of 600 an hour, cached previews do not (T-74) |
 | per API key | key | `rate_limit_per_minute` (default 60) in addition to the bucket above |
 
 Responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; `429` adds `Retry-After`.
@@ -707,8 +710,9 @@ a DML-only runtime role is a documented hardening option for phase 3.
 - No telemetry, analytics or third-party calls of any kind, with one operator-controlled exception, internet
   photos (§8a, T-69, T-74): the server sends the dish names of the dormitory menus and moderators' search words
   (plus photo IDs for look-ups and checks) to the offered photo sources and downloads their images; the sources see
-  the server's IP address and the User-Agent `KoliKaja/<version> (+SOURCE_CODE_URL)`, nothing about the operator or
-  the users. By default (`STOCK_PHOTO_SOURCES` unset) the keyless sources Wikimedia Commons and Openverse are
+  the server's IP address and the User-Agent `KoliKaja/<version> (+SOURCE_CODE_URL)`, nothing about the users;
+  sources that need a key (Unsplash, Pexels, Pixabay) also receive the operator's API key, which identifies the
+  operator's account with them. By default (`STOCK_PHOTO_SOURCES` unset) the keyless sources Wikimedia Commons and Openverse are
   offered; `STOCK_PHOTO_SOURCES=none` turns all outgoing calls off. Only Unsplash photos are loaded by the clients
   directly from `images.unsplash.com` (Unsplash requires hotlinking), so only Unsplash sees viewers' IP addresses
   and user agents; every other source is served from the server. The operator's privacy policy
@@ -722,8 +726,9 @@ a DML-only runtime role is a documented hardening option for phase 3.
   Unsplash under the Unsplash License and the Unsplash API Guidelines (hotlinked, credited with referral links).
   Copies of the other sources are kept under their own licenses (CC0, public domain, CC BY, CC BY-SA, Pexels
   License, Pixabay Content License): clients show "<author> / <source> · <license>" with links to the author, the
-  photo page and the license wherever the image appears. The server's re-encoding (resizing) is a modification that
-  CC BY-SA allows under the same license. Forks that keep the feature must keep the credit.
+  photo page and the license wherever the image appears. The project treats resizing and re-encoding as an
+  adaptation that CC BY-SA permits when the licence and credit are kept; operators should check this themselves
+  (not legal advice). Forks that keep the feature must keep the credit.
 The project is licensed AGPL-3.0-only (DECISIONS D-04). Because users interact with the software over a
 network, AGPL-3.0 section 13 requires that users of a **modified** version are offered its source. The design
 supports this: `GET /meta` returns `source_code_url` (configurable with `SOURCE_CODE_URL`), and every client

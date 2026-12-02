@@ -90,10 +90,12 @@ const pinnedQuery = `
 	SELECT p.id, p.width, p.height, p.review_state, p.likes, p.dislikes, v.value
 	FROM meal_photos p
 	LEFT JOIN photo_votes v ON v.photo_id = p.id AND v.user_id = $3
-	WHERE p.dormitory_id = $1 AND p.id = ANY($2) AND p.status = 'ready'`
+	WHERE p.dormitory_id = $1 AND p.id = ANY($2) AND p.status = 'ready' AND p.review_state <> 'declined'
+	  AND (p.review_state = 'approved' OR $3 <> '00000000-0000-0000-0000-000000000000'::uuid)`
 
-// Pinned returns the photos a moderator pinned as covers (cover_mode photo) that are still ready,
-// whatever their review state; they are shown to everyone (docs/DECISIONS.md T-73).
+// Pinned returns the photos a moderator pinned as covers (cover_mode photo) that are still ready
+// and not declined; members see trial photos too, API keys (viewer uuid.Nil) only approved ones
+// (docs/DECISIONS.md T-73).
 func Pinned(ctx context.Context, q db.Querier, dormitoryID, viewer uuid.UUID, photoIDs []uuid.UUID) (map[uuid.UUID]*Ref, error) {
 	out := map[uuid.UUID]*Ref{}
 	if len(photoIDs) == 0 {

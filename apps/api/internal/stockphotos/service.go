@@ -16,8 +16,10 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -145,6 +147,10 @@ type Service struct {
 	store    *imageStore
 	proc     *photos.Processor
 	signKey  []byte
+	previews *previewCache
+	// previewBudget bounds the preview downloads of the whole instance per hour.
+	previewBudget *budget
+	slots         chan struct{}
 
 	mu          sync.Mutex
 	downloads   []download
@@ -172,7 +178,8 @@ func New(pool *pgxpool.Pool, o Options) *Service {
 	s := &Service{
 		pool: pool, app: o.AppName, now: o.Now, logger: o.Logger, queue: newFairQueue(queueSize),
 		sources: map[string]source{}, budgets: map[string]*budget{}, proc: photos.NewProcessor(decodeBudget),
-		signKey: make([]byte, 32),
+		signKey: make([]byte, 32), previews: newPreviewCache(previewCacheBytes), slots: make(chan struct{}, previewSlots),
+		previewBudget: newBudget(previewDownloadsPerHour, o.Now),
 	}
 	_, _ = rand.Read(s.signKey)
 	names := o.Sources
@@ -517,28 +524,32 @@ func (s *Service) warn(ctx context.Context, msg string, j job, err error) {
 	}
 }
 
-// attempt is one search of the automatic pick. match, when set, must appear in the photo's
-// title (searches with the Hungarian name, where relevance alone is not enough).
+// attempt is one search of the automatic pick. match, when set, must match the photo's title
+// (see titleMatches): relevance alone is not enough for Wikimedia Commons (an encyclopedia's
+// media archive, not a stock photo site) and for searches with the Hungarian name.
 type attempt struct{ src, query, lang, match string }
 
 // plan returns the searches for a dish name in order (docs/DECISIONS.md T-74): the moderator's
-// search words on every enabled source; otherwise the Hungarian name on Wikimedia Commons, then
-// the glossary translation on every enabled source in the dormitory's order. Without a
-// translation Unsplash still gets the Hungarian name and "<name> food", Openverse the name.
+// search words on every enabled source; otherwise the glossary translation on every enabled
+// source in the dormitory's order. Wikimedia Commons results must match the words in their
+// title. Without a translation Wikimedia Commons is not searched; Unsplash gets the Hungarian
+// name and "<name> food", Openverse the name (title match).
 func plan(name string, words *string, eff []string) []attempt {
+	query := ""
+	switch tr, ok := Translate(name); {
+	case words != nil:
+		query = *words
+	case ok:
+		query = tr
+	}
 	var out []attempt
-	if words != nil {
+	if query != "" {
 		for _, src := range eff {
-			out = append(out, attempt{src: src, query: *words})
-		}
-		return out
-	}
-	if slices.Contains(eff, SourceWikimedia) {
-		out = append(out, attempt{src: SourceWikimedia, query: name, match: Key(name)})
-	}
-	if tr, ok := Translate(name); ok {
-		for _, src := range eff {
-			out = append(out, attempt{src: src, query: tr})
+			a := attempt{src: src, query: query}
+			if src == SourceWikimedia {
+				a.match = query
+			}
+			out = append(out, a)
 		}
 		return out
 	}
@@ -547,20 +558,20 @@ func plan(name string, words *string, eff []string) []attempt {
 			attempt{src: SourceUnsplash, query: name + " food"})
 	}
 	if slices.Contains(eff, SourceOpenverse) {
-		out = append(out, attempt{src: SourceOpenverse, query: name, match: Key(name)})
+		out = append(out, attempt{src: SourceOpenverse, query: name, match: name})
 	}
 	return out
 }
 
-// candidates keeps photos of at least minWidth pixels (and with match in the title, when set)
-// and puts landscape photos first, keeping the source's order otherwise.
+// candidates keeps photos of at least minWidth pixels (whose title matches match, when set) and
+// puts landscape photos first, keeping the source's order otherwise.
 func candidates(list []Photo, match string) []Photo {
 	out := make([]Photo, 0, len(list))
 	for _, p := range list {
 		if p.Width < minWidth {
 			continue
 		}
-		if match != "" && !containsKey(Key(p.Title), match) {
+		if match != "" && !titleMatches(p.Title, match) {
 			continue
 		}
 		out = append(out, p)
@@ -569,9 +580,25 @@ func candidates(list []Photo, match string) []Photo {
 	return out
 }
 
-func containsKey(title, key string) bool {
-	return key != "" && regexp.MustCompile(`(^|[^\pL])`+regexp.QuoteMeta(key)+`($|[^\pL])`).MatchString(title)
+// titleMatches reports whether every word of query (of at least three letters) starts a word of
+// the title, ignoring case: "goulash soup" matches "Goulash soups in
+// Szeged", not "Soup kitchen".
+func titleMatches(title, query string) bool {
+	tw := strings.FieldsFunc(Key(title), notLetterOrDigit)
+	found := false
+	for _, q := range strings.FieldsFunc(Key(query), notLetterOrDigit) {
+		if len([]rune(q)) < 3 {
+			continue
+		}
+		if !slices.ContainsFunc(tw, func(w string) bool { return strings.HasPrefix(w, q) }) {
+			return false
+		}
+		found = true
+	}
+	return found
 }
+
+func notLetterOrDigit(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }
 
 // searchFor picks a photo for a pending dish name (see plan). Nothing suitable: status none,
 // retried after 30 days; a transient failure or a used-up budget: retried after an hour.
@@ -1125,20 +1152,22 @@ func (s *Service) Set(ctx context.Context, p principal.Principal, dormitoryID uu
 	return out, nil
 }
 
-// Image opens a variant of a kept copy for a member of the dormitory whose shown entry uses it.
+// Image opens a variant of a kept copy for a member of the dormitory whose shown entry uses it:
+// the dormitory has photos and internet photos on and the source enabled, and the instance still
+// offers the source.
 // The caller closes the file.
 func (s *Service) Image(ctx context.Context, p principal.Principal, dormitoryID, imageID uuid.UUID, variant string) (*os.File, error) {
 	if _, err := authz.Access(ctx, s.pool, p, dormitoryID, authz.RoleMember); err != nil {
 		return nil, err
 	}
-	if !validImageVariant(variant) || s == nil || s.store == nil {
+	if !validImageVariant(variant) || s.store == nil {
 		return nil, apierror.ErrNotFound
 	}
-	ok, err := shownImage(ctx, s.pool, dormitoryID, imageID)
+	srcs, err := shownImageSources(ctx, s.pool, dormitoryID, imageID)
 	if err != nil {
 		return nil, err
 	}
-	if !ok {
+	if !slices.ContainsFunc(srcs, func(src string) bool { return s.sources[src] != nil }) {
 		return nil, apierror.ErrNotFound
 	}
 	f, err := s.store.open(imageID, variant)
@@ -1165,6 +1194,30 @@ func (s *Service) Preview(ctx context.Context, p principal.Principal, dormitoryI
 	if !hmac.Equal([]byte(sig), []byte(s.previewSig(dormitoryID, src, rawURL, exp))) {
 		return nil, apierror.ErrNotFound
 	}
+	return s.previewImage(ctx, src, rawURL)
+}
+
+// previewImage returns the re-encoded thumbnail of a signed preview link: from the cache, or
+// downloaded (one of a few at a time, counted against the instance's preview budget) and cached
+// for an hour.
+func (s *Service) previewImage(ctx context.Context, src, rawURL string) ([]byte, error) {
+	key := previewKey(src, rawURL)
+	if img, ok := s.previews.get(key, s.now()); ok {
+		return img, nil
+	}
+	select {
+	case s.slots <- struct{}{}:
+		defer func() { <-s.slots }()
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	// Another request may have fetched it while this one waited.
+	if img, ok := s.previews.get(key, s.now()); ok {
+		return img, nil
+	}
+	if ok, wait := s.previewBudget.take(); !ok {
+		return nil, ErrBudget{RetryAfter: wait}
+	}
 	data, err := s.sources[src].Image(ctx, rawURL)
 	if Gone(err) {
 		return nil, apierror.ErrNotFound
@@ -1179,5 +1232,7 @@ func (s *Service) Preview(ctx context.Context, p principal.Principal, dormitoryI
 	if err != nil {
 		return nil, upstream(err)
 	}
-	return out.Files["thumb"], nil
+	img := out.Files["thumb"]
+	s.previews.put(key, img, s.now())
+	return img, nil
 }

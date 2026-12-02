@@ -134,9 +134,12 @@ func TestMetaListsSources(t *testing.T) {
 // The Hungarian name on Wikimedia Commons comes first; the copy is served by the API to members.
 func TestWikimediaFirstAndServedCopy(t *testing.T) {
 	k := newKitchen(t, "Halászlé")
-	env.Unsplash.AddWikiFile(1001, stockphotostest.WikiFile{Title: "File:Halászlé bográcsban.jpg",
+	// Wikimedia Commons is searched with the translation only, and the title must match it.
+	env.Unsplash.AddWikiFile(1000, stockphotostest.WikiFile{Title: "File:Soup kitchen volunteers.jpg", Author: "Off Topic", License: "cc0", Short: "CC0"})
+	env.Unsplash.AddWikiFile(1001, stockphotostest.WikiFile{Title: "File:Fish soup (halászlé) in a bowl.jpg",
 		Author: `<a href="https://commons.wikimedia.org/wiki/User:Pal">Pál &amp; Péter</a>`, License: "cc-by-sa-4.0", Short: "CC BY-SA 4.0"})
 	env.Unsplash.SetWikiResults("Halászlé", 1001)
+	env.Unsplash.SetWikiResults("fish soup", 1000, 1001)
 	env.Unsplash.AddPhoto("srchalaszle", "Unsplash Author")
 	env.Unsplash.SetResults("fish soup", "srchalaszle")
 
@@ -187,11 +190,11 @@ func TestWikimediaFirstAndServedCopy(t *testing.T) {
 // Files under licenses that are not accepted are skipped; the translation then finds a photo.
 func TestLicenseFilterFallsBackToTranslation(t *testing.T) {
 	k := newKitchen(t, "Rántott hal")
-	env.Unsplash.AddWikiFile(1101, stockphotostest.WikiFile{Title: "File:Rántott hal.jpg", Author: "NC Author", License: "cc-by-nc-4.0", Short: "CC BY-NC 4.0"})
-	env.Unsplash.AddWikiFile(1102, stockphotostest.WikiFile{Title: "File:Rántott hal 2.jpg", Author: "GFDL Author", License: "gfdl", Short: "GFDL"})
-	env.Unsplash.AddWikiFile(1103, stockphotostest.WikiFile{Title: "File:Fried fish plate.jpg", Author: "Free Author", License: "cc0", Short: "CC0"})
-	env.Unsplash.SetWikiResults("Rántott hal", 1101, 1102)
-	env.Unsplash.SetWikiResults("breaded fish", 1103)
+	env.Unsplash.AddWikiFile(1101, stockphotostest.WikiFile{Title: "File:Breaded fish NC.jpg", Author: "NC Author", License: "cc-by-nc-4.0", Short: "CC BY-NC 4.0"})
+	env.Unsplash.AddWikiFile(1102, stockphotostest.WikiFile{Title: "File:Breaded fish GFDL.jpg", Author: "GFDL Author", License: "gfdl", Short: "GFDL"})
+	env.Unsplash.AddWikiFile(1103, stockphotostest.WikiFile{Title: "File:Breaded fish plate.jpg", Author: "Free Author", License: "cc0", Short: "CC0"})
+	env.Unsplash.SetWikiResults("Rántott hal", 1103)
+	env.Unsplash.SetWikiResults("breaded fish", 1101, 1102, 1103)
 	k.photos(t)
 	work(t)
 	p := k.photos(t)["Rántott hal"]
@@ -199,7 +202,7 @@ func TestLicenseFilterFallsBackToTranslation(t *testing.T) {
 		t.Fatalf("photo: %+v", p)
 	}
 	q := env.Unsplash.WikiQueries()
-	if !contains(q, "Rántott hal") || !contains(q, "breaded fish") {
+	if contains(q, "Rántott hal") || !contains(q, "breaded fish") {
 		t.Errorf("queries: %v", q)
 	}
 }
@@ -215,12 +218,12 @@ func contains(list []string, v string) bool {
 
 // The dormitory's source list: order, validation, and automatic picks of a source switched off.
 func TestDormitorySources(t *testing.T) {
-	k := newKitchen(t, "Lebbencsleves")
-	env.Unsplash.AddWikiFile(1201, stockphotostest.WikiFile{Title: "File:Lebbencsleves.jpg", Author: "Wiki Author", License: "cc-by-4.0", Short: "CC BY 4.0"})
-	env.Unsplash.SetWikiResults("Lebbencsleves", 1201)
-	env.Unsplash.AddPhoto("srclebbencs", "Unsplash Author")
-	env.Unsplash.SetResults("Lebbencsleves", "srclebbencs")
-	env.Unsplash.SetResults("Lebbencsleves food", "srclebbencs")
+	k := newKitchen(t, "Gombaleves")
+	env.Unsplash.AddWikiFile(1201, stockphotostest.WikiFile{Title: "File:Mushroom soup (gombaleves).jpg", Author: "Wiki Author", License: "cc-by-4.0", Short: "CC BY 4.0"})
+	env.Unsplash.SetWikiResults("mushroom soup", 1201)
+	env.Unsplash.AddPhoto("srcgomba", "Unsplash Author")
+	env.Unsplash.SetResults("mushroom soup", "srcgomba")
+	env.Unsplash.SetResults("Gombaleves food", "srcgomba")
 
 	var d struct {
 		Settings struct {
@@ -233,8 +236,8 @@ func TestDormitorySources(t *testing.T) {
 	}
 	k.photos(t)
 	work(t)
-	first := imageID(t, k.dorm, "lebbencsleves")
-	if p := k.photos(t)["Lebbencsleves"]; p == nil || p.Source != "wikimedia" || first == nil || !copyExists(*first) {
+	first := imageID(t, k.dorm, "gombaleves")
+	if p := k.photos(t)["Gombaleves"]; p == nil || p.Source != "wikimedia" || first == nil || !copyExists(*first) {
 		t.Fatalf("wikimedia first: %+v", p)
 	}
 
@@ -254,19 +257,19 @@ func TestDormitorySources(t *testing.T) {
 		t.Fatalf("only Unsplash: %d %s", res.Status, res.Body)
 	}
 	// The automatic Wikimedia pick is no longer shown and is searched again on Unsplash.
-	if p := k.photos(t)["Lebbencsleves"]; p != nil {
+	if p := k.photos(t)["Gombaleves"]; p != nil {
 		t.Errorf("a photo of a switched-off source is shown: %+v", p)
 	}
 	work(t)
-	if p := k.photos(t)["Lebbencsleves"]; p == nil || p.Source != "unsplash" {
+	if p := k.photos(t)["Gombaleves"]; p == nil || p.Source != "unsplash" {
 		t.Errorf("after the switch: %+v", p)
 	}
-	if imageID(t, k.dorm, "lebbencsleves") != nil {
+	if imageID(t, k.dorm, "gombaleves") != nil {
 		t.Error("the Unsplash pick kept an image id")
 	}
 	// An empty list turns internet photos off in practice.
 	res = env.Do(t, http.MethodPatch, dorm(k.dorm), k.admin.Token, map[string]any{"settings": map[string]any{"stock_photo_sources": []string{}}})
-	if res.Status != 200 || k.photos(t)["Lebbencsleves"] != nil {
+	if res.Status != 200 || k.photos(t)["Gombaleves"] != nil {
 		t.Errorf("no sources: %d", res.Status)
 	}
 	if res := env.Do(t, http.MethodGet, dorm(k.dorm)+"/stock-photos/search?q=leves", k.moderator.Token, nil); res.Status != 403 || res.ErrorCode() != "feature_disabled" {
@@ -279,7 +282,7 @@ func TestDormitorySources(t *testing.T) {
 func TestSearchWordsPreviewAndChoice(t *testing.T) {
 	k := newKitchen(t, "Túrórudi")
 	env.Unsplash.AddWikiFile(1301, stockphotostest.WikiFile{Title: "File:Curd snack.jpg", Author: "First", License: "cc-by-4.0", Short: "CC BY 4.0"})
-	env.Unsplash.AddWikiFile(1302, stockphotostest.WikiFile{Title: "File:Curd bar.jpg", Author: "Second", License: "cc-by-sa-3.0", Short: "CC BY-SA 3.0"})
+	env.Unsplash.AddWikiFile(1302, stockphotostest.WikiFile{Title: "File:Cottage cheese bars.jpg", Author: "Second", License: "cc-by-sa-3.0", Short: "CC BY-SA 3.0"})
 	env.Unsplash.SetWikiResults("Túrórudi")
 	env.Unsplash.SetWikiResults("curd snack bar", 1301)
 	env.Unsplash.SetWikiResults("cottage cheese bar", 1302)
@@ -385,8 +388,8 @@ func TestSearchWordsPreviewAndChoice(t *testing.T) {
 // photos_enabled off hides internet photos as well.
 func TestPhotosSwitchHidesInternetPhotos(t *testing.T) {
 	k := newKitchen(t, "Somlói galuska")
-	env.Unsplash.AddWikiFile(1401, stockphotostest.WikiFile{Title: "File:Somlói galuska.jpg", Author: "A", License: "cc0", Short: "CC0"})
-	env.Unsplash.SetWikiResults("Somlói galuska", 1401)
+	env.Unsplash.AddWikiFile(1401, stockphotostest.WikiFile{Title: "File:Somloi sponge cake.jpg", Author: "A", License: "cc0", Short: "CC0"})
+	env.Unsplash.SetWikiResults("somloi sponge cake", 1401)
 	k.photos(t)
 	work(t)
 	if k.photos(t)["Somlói galuska"] == nil {

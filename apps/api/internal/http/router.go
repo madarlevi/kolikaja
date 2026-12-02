@@ -215,8 +215,11 @@ func NewRouter(d Deps) (http.Handler, error) {
 					r.Use(rl(middleware.Rule{Bucket: "image", Limit: 600, Window: time.Minute, KeyFunc: middleware.ByUserOrIP}))
 					r.Get("/dormitories/{dormitoryId}/photos/{photoId}/images/{variant}", photoH.Image)
 					r.Get("/dormitories/{dormitoryId}/stock-images/{imageId}/{variant}", stockH.Image)
-					r.Get("/dormitories/{dormitoryId}/stock-photos/preview", stockH.Preview)
 				})
+				// Search previews (moderators): 120 per hour per user; downloads also count against
+				// the source's budget (docs/DECISIONS.md T-74).
+				r.With(rl(middleware.Rule{Bucket: "stock-preview", Limit: 120, Window: time.Hour, KeyFunc: middleware.ByUserOrIP})).
+					Get("/dormitories/{dormitoryId}/stock-photos/preview", stockH.Preview)
 				// Internet photos (moderators): 20 per hour per user; both operations also count
 				// against the instance's budget of the source, of which moderators get at most half.
 				r.Group(func(r chi.Router) {

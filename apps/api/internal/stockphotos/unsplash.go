@@ -297,12 +297,9 @@ func convert(p apiPhoto) (Photo, bool) {
 	if len(page.String()) > maxPageURL {
 		return Photo{}, false
 	}
-	name := strings.TrimSpace(p.User.Name)
+	name := cleanText(p.User.Name, 200)
 	if name == "" || !usernamePattern.MatchString(p.User.Username) {
 		return Photo{}, false
-	}
-	if r := []rune(name); len(r) > 200 {
-		name = string(r[:200])
 	}
 	var color *string
 	if p.Color != nil && colorPattern.MatchString(*p.Color) {

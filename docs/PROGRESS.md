@@ -473,6 +473,33 @@ contract 0.4.0. Branch `feat/stock-photos`.
   photographer; the key does not appear in the server log.
 - [ ] Android (after release v0.4.0, which the Android app pins).
 
+## Session 12 – Round 3: comments, preferences, photo settings, photo sources (2026-12-02)
+- [x] Contract 0.6.0 (T-73, T-74): comments built; member preferences (hidden meal periods); dormitory settings
+  `user_photo_uploads_enabled` and ordered `stock_photo_sources`; internet photos from Wikimedia Commons, Openverse,
+  Unsplash, Pexels and Pixabay with licence data (only CC0, public domain, CC BY, CC BY-SA and the three site
+  licences), Hungarian food glossary, per-dish search words, non-Unsplash images re-encoded and served by the API,
+  signed moderator previews; meal cover pin (`auto`, `photo`, `none`). Migration 0018. Matrix 122/122.
+- [x] Web: comment section, preferences on the profile page, settings toggles and source order, photo picker on every
+  meal, credit line with licence. 101 tests.
+- [ ] Known gap: the current search words of a dish cannot be read back (the picker field starts empty).
+- [x] Security review (security-reviewer): no high or critical finding. Fixed: preview replay (medium; LRU cache
+  16 MiB, instance-wide preview download budget 600/hour, 4 concurrent downloads, `stock-preview` rate bucket
+  120/hour/user); `getStockImage` now checks the dormitory, its photo switches and its source list; declined photos
+  cannot be pinned and pinned photos that get declined fall back to auto, API keys see pinned photos only when
+  approved; Wikimedia Commons searched only with search words or the glossary translation and a title match; control
+  and format characters removed from author and licence names; extra `TestAuthz_*` cases. Recorded in T-73/T-74:
+  in-memory preview signing key (restart invalidates links, one instance only) and the residual Wikimedia risk.
+- [x] Legal audit (legal-auditor): attribution added to the reports queue (high); ARCHITECTURE wording on what the
+  sources receive, the CC BY-SA sentence as the project's reading, the Unsplash limit text and the upgrade note
+  (Wikimedia Commons and Openverse are on by default) fixed. Still open from phase 7: PRIVACY.md (must name the five
+  sources), TRADEMARKS.md, DISCLAIMER.md, COPYRIGHT.
+- [x] Local checks after the fixes: gofmt, vet, `go test ./...`, DB tests (embedded PostgreSQL), golangci-lint v2.15.0
+  0 issues, gosec v2.30.0 clean on the module (its only hits are in the git-ignored local `tmp/pg` helper), matrix
+  122/122, Redocly valid, web lint, typecheck, 101 tests and build.
+- [ ] CI run URL: recorded after the pull request.
+- [ ] Android Round 3 (kolikaja-android feat/round3): week strip, date picker, one day per screen, hidden periods,
+  comments, admin panel, photo picker. Needs the v0.6.0 contract release before its CI can build it.
+
 ## Session 11 – Round 2: user photos, review, reports, notifications (2026-12-01)
 - [x] Contract 0.5.0 (T-71): multipart photo upload, votes, `PhotoReview`, `stock_photo` reports, `not_suitable`,
   `photo_upload_block`, four notification kinds; `Report.subject_user` and `Sanction.created_by` nullable.

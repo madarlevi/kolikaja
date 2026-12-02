@@ -508,17 +508,29 @@ func referenced(ctx context.Context, q db.Querier, ids []uuid.UUID) (map[uuid.UU
 	return out, rows.Err()
 }
 
-// shownImageQuery: the image belongs to a shown entry of the dormitory.
+// shownImageQuery returns the sources of the dormitory's shown entries that use the image, while
+// the dormitory exists and has photos and internet photos switched on and the source enabled.
 const shownImageQuery = `
-	SELECT EXISTS (SELECT 1 FROM stock_photos
-	               WHERE dormitory_id = $1 AND image_id = $2 AND status IN ('auto', 'chosen'))`
+	SELECT s.source FROM stock_photos s JOIN dormitories d ON d.id = s.dormitory_id
+	WHERE s.dormitory_id = $1 AND s.image_id = $2 AND s.status IN ('auto', 'chosen')
+	  AND d.deleted_at IS NULL AND d.photos_enabled AND d.stock_photos_enabled
+	  AND s.source = ANY(d.stock_photo_sources)`
 
-func shownImage(ctx context.Context, q db.Querier, dormitoryID, imageID uuid.UUID) (bool, error) {
-	var ok bool
-	if err := q.QueryRow(ctx, shownImageQuery, dormitoryID, imageID).Scan(&ok); err != nil {
-		return false, fmt.Errorf("stockphotos: image: %w", err)
+func shownImageSources(ctx context.Context, q db.Querier, dormitoryID, imageID uuid.UUID) ([]string, error) {
+	rows, err := q.Query(ctx, shownImageQuery, dormitoryID, imageID)
+	if err != nil {
+		return nil, fmt.Errorf("stockphotos: image: %w", err)
 	}
-	return ok, nil
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var src string
+		if err := rows.Scan(&src); err != nil {
+			return nil, fmt.Errorf("stockphotos: image: %w", err)
+		}
+		out = append(out, src)
+	}
+	return out, rows.Err()
 }
 
 // mealNamesQuery lists the distinct names of the dormitory's current dishes (non-deleted meals

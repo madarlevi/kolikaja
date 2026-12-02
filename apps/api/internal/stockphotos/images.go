@@ -5,10 +5,12 @@ package stockphotos
 
 import (
 	"bytes"
+	"container/list"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"image/jpeg"
@@ -18,6 +20,7 @@ import (
 	"path"
 	"path/filepath"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -213,4 +216,79 @@ func allowedHostAny(rawURL string) (*url.URL, bool) {
 		hosts = append(hosts, h)
 	}
 	return allowedHost(rawURL, hosts...)
+}
+
+// Preview downloads are bounded (docs/DECISIONS.md T-74): a signed link can be replayed for an
+// hour, so re-encoded previews are kept in a small in-memory cache, real downloads share one
+// instance-wide hourly budget, and only a few run at once. The downloads go to the sources' image
+// hosts, not to their search APIs, so they do not use the sources' API budgets (Openverse's is
+// only a few requests an hour).
+const (
+	previewCacheBytes       = 16 << 20
+	previewSlots            = 4
+	previewDownloadsPerHour = 600
+)
+
+// previewCache is a least-recently-used cache of re-encoded previews by source and URL, bounded
+// in total bytes, entries expiring after previewTTL.
+type previewCache struct {
+	mu    sync.Mutex
+	ll    *list.List
+	items map[string]*list.Element
+	bytes int
+	max   int
+}
+
+type previewItem struct {
+	key     string
+	data    []byte
+	expires time.Time
+}
+
+func newPreviewCache(maxBytes int) *previewCache {
+	return &previewCache{ll: list.New(), items: map[string]*list.Element{}, max: maxBytes}
+}
+
+func previewKey(src, rawURL string) string {
+	sum := sha256.Sum256([]byte(src + "\n" + rawURL))
+	return hex.EncodeToString(sum[:])
+}
+
+func (c *previewCache) get(key string, now time.Time) ([]byte, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	el, ok := c.items[key]
+	if !ok {
+		return nil, false
+	}
+	it := el.Value.(*previewItem)
+	if !now.Before(it.expires) {
+		c.drop(el)
+		return nil, false
+	}
+	c.ll.MoveToFront(el)
+	return it.data, true
+}
+
+func (c *previewCache) put(key string, data []byte, now time.Time) {
+	if len(data) > c.max {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		c.drop(el)
+	}
+	c.items[key] = c.ll.PushFront(&previewItem{key: key, data: data, expires: now.Add(previewTTL)})
+	c.bytes += len(data)
+	for c.bytes > c.max {
+		c.drop(c.ll.Back())
+	}
+}
+
+func (c *previewCache) drop(el *list.Element) {
+	it := el.Value.(*previewItem)
+	c.ll.Remove(el)
+	delete(c.items, it.key)
+	c.bytes -= len(it.data)
 }

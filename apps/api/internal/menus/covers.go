@@ -35,8 +35,9 @@ const photosEnabledQuery = `SELECT photos_enabled FROM dormitories WHERE id = $1
 // fillCovers chooses the cover of each meal for the viewer (docs/DECISIONS.md T-71, T-73):
 //   - photos switched off in the dormitory: no cover and no internet photo;
 //   - cover_mode none: no cover and no internet photo;
-//   - cover_mode photo: the pinned user photo for everyone; a pinned photo that is no longer
-//     ready falls back to auto (and the effective mode is reported as auto);
+//   - cover_mode photo: the pinned user photo for every member (API keys: only when approved); a
+//     pinned photo that is no longer ready or was declined since falls back to auto (and the
+//     effective mode is reported as auto);
 //   - auto: the community review chooses; without a user photo the internet photo, if any.
 func (s *Service) fillCovers(ctx context.Context, dormitoryID, viewer uuid.UUID, slots []coverSlot) error {
 	if len(slots) == 0 {
@@ -105,7 +106,7 @@ func (s *Service) fillCovers(ctx context.Context, dormitoryID, viewer uuid.UUID,
 }
 
 const pinPhotoQuery = `
-	SELECT EXISTS (SELECT 1 FROM meal_photos WHERE id = $1 AND dormitory_id = $2 AND meal_id = $3 AND status = 'ready')`
+	SELECT review_state FROM meal_photos WHERE id = $1 AND dormitory_id = $2 AND meal_id = $3 AND status = 'ready'`
 
 const setCoverQuery = `
 	UPDATE meals SET cover_mode = $3, cover_photo_id = $4, updated_at = $5
@@ -142,14 +143,20 @@ func (s *Service) SetCover(ctx context.Context, p principal.Principal, dormitory
 			return err
 		}
 		if photoID != nil {
-			var ok bool
-			if err := tx.QueryRow(ctx, pinPhotoQuery, *photoID, dormitoryID, mealID).Scan(&ok); err != nil {
-				return fmt.Errorf("menus: pin photo: %w", err)
-			}
-			if !ok {
+			// A ready photo of this meal; a photo the community declined cannot be pinned.
+			var state string
+			err := tx.QueryRow(ctx, pinPhotoQuery, *photoID, dormitoryID, mealID).Scan(&state)
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && state == "declined") {
+				reason := "invalid_value"
+				if err == nil {
+					reason = "not_allowed"
+				}
 				var v validate.Collector
-				v.Add("photo_id", "invalid_value")
+				v.Add("photo_id", reason)
 				return v.Err()
+			}
+			if err != nil {
+				return fmt.Errorf("menus: pin photo: %w", err)
 			}
 		}
 		tag, err := tx.Exec(ctx, setCoverQuery, mealID, dormitoryID, req.Mode, photoID, s.now().UTC())
