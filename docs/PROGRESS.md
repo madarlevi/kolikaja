@@ -496,7 +496,19 @@ contract 0.4.0. Branch `feat/stock-photos`.
 - [x] Local checks after the fixes: gofmt, vet, `go test ./...`, DB tests (embedded PostgreSQL), golangci-lint v2.15.0
   0 issues, gosec v2.30.0 clean on the module (its only hits are in the git-ignored local `tmp/pg` helper), matrix
   122/122, Redocly valid, web lint, typecheck, 101 tests and build.
-- [ ] CI run URL: recorded after the pull request.
+- [x] CI on PR #21, run https://github.com/madarlevi/kolikaja/actions/runs/46941711132: PASS, all checks (Go, database
+  tests, contract and matrix, web, Docker image and Compose smoke test, ZAP, Semgrep, gitleaks, CodeQL Go and
+  JavaScript, dependency review, security gate, actionlint). Earlier runs on the PR failed and were fixed: gitleaks
+  false positive on a made-up test key (`.gitleaksignore`), ZAP image download during a GitHub Actions outage, and a
+  CodeQL `go/request-forgery` alert (critical) on the source host check, which was correct but not recognized; the
+  check is now also a pattern match, and two `go/log-injection` alerts (medium) now log constant source names.
+- [x] Release v0.6.0 (tag on 0a3e78d): `openapi-v0.6.0.yaml` (sha256 `51b5d8af…`) and the GHCR image `0.6.0` =
+  `latest`. The push run of the merge commit on `main` (CI, Images, mirror) was lost in the outage.
+- [x] Deployed v0.6.0 on the maintainer's server (backup `backups/pre-v0.6.0-*.dump` first): migrations applied,
+  schema version 18, healthy.
+- [x] Live test found that the Round 1 automatic photos (Hungarian Unsplash searches, for example "Tej") stayed:
+  migration 0019 sends them back to the search (T-75), release v0.6.1. Migration test
+  `TestMigration0019ResearchesOldPicks`.
 - [ ] Android Round 3 (kolikaja-android feat/round3): week strip, date picker, one day per screen, hidden periods,
   comments, admin panel, photo picker. Needs the v0.6.0 contract release before its CI can build it.
 

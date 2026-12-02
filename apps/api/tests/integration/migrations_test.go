@@ -24,7 +24,7 @@ import (
 
 const envDatabaseURL = "KOLIKAJA_TEST_DATABASE_URL"
 
-const latestVersion = 18
+const latestVersion = 19
 
 func databaseURL(t *testing.T) string {
 	t.Helper()
@@ -179,4 +179,64 @@ func fingerprint(t *testing.T, ctx context.Context, conn *pgx.Conn) string {
 		rows.Close()
 	}
 	return sb.String()
+}
+
+// TestMigration0019ResearchesOldPicks: automatic Unsplash picks and automatic "nothing found"
+// results from before 0.6.0 go back to the search; moderators' choices, moderators' "none" and
+// dishes with search words stay as they are.
+func TestMigration0019ResearchesOldPicks(t *testing.T) {
+	dsn := databaseURL(t)
+	conn := connect(t, dsn)
+	m := newMigrate(t, dsn)
+	ctx := context.Background()
+	if err := ignoreNoChange(m.Down()); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if err := m.Migrate(18); err != nil {
+		t.Fatalf("up to 18: %v", err)
+	}
+	const (
+		user = "00000000-0000-7000-8000-0000000019a1"
+		dorm = "00000000-0000-7000-8000-0000000019b1"
+	)
+	photo := func(key, status, chosenBy, words string) string {
+		cols := `'unsplash', 'abc` + key + `', 'abc` + key + `', 'https://images.unsplash.com/a', 'https://images.unsplash.com/b',
+		         800, 600, 'Someone', 'https://unsplash.com/photos/abc', 'Unsplash License'`
+		if status == "none" {
+			cols = `'unsplash', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL`
+		}
+		return `INSERT INTO stock_photos (dormitory_id, name_key, display_name, status, source, source_id, unsplash_id,
+		          image_url, thumb_url, width, height, author_name, photo_page_url, license_name, chosen_by, search_words)
+		        VALUES ('` + dorm + `', '` + key + `', '` + key + `', '` + status + `', ` + cols + `, ` + chosenBy + `, ` + words + `)`
+	}
+	for _, q := range []string{
+		`INSERT INTO users (id, email, password_hash, display_name) VALUES ('` + user + `', 'm19@example.test', '$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA', 'Moderátor')`,
+		`INSERT INTO dormitories (id, slug, name, visibility, join_policy, created_by) VALUES ('` + dorm + `', 'kollegium-19', 'K19', 'public', 'open', '` + user + `')`,
+		photo("tej", "auto", "NULL", "NULL"),
+		photo("zsemle", "chosen", "'"+user+"'", "NULL"),
+		photo("uborka", "auto", "NULL", "'cucumber'"),
+		photo("rudi", "none", "NULL", "NULL"),
+		photo("kakao", "none", "'"+user+"'", "NULL"),
+	} {
+		if _, err := conn.Exec(ctx, q); err != nil {
+			t.Fatalf("fixture: %v\n%s", err, q)
+		}
+	}
+	if err := m.Migrate(19); err != nil {
+		t.Fatalf("up to 19: %v", err)
+	}
+	want := map[string]string{"tej": "pending", "zsemle": "chosen", "uborka": "auto", "rudi": "pending", "kakao": "none"}
+	for key, status := range want {
+		var got string
+		var imageURL *string
+		if err := conn.QueryRow(ctx, `SELECT status, image_url FROM stock_photos WHERE dormitory_id = $1 AND name_key = $2`, dorm, key).Scan(&got, &imageURL); err != nil {
+			t.Fatal(err)
+		}
+		if got != status {
+			t.Errorf("%s: status %s, want %s", key, got, status)
+		}
+		if status == "pending" && imageURL != nil {
+			t.Errorf("%s: the old photo was kept", key)
+		}
+	}
 }
