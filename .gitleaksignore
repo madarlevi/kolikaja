@@ -6,5 +6,8 @@
 # - docs/ARCHITECTURE.md:228 quoted the fixed label of the CSRF key derivation, not a secret.
 # - docs/integration/menu-api.md:58 showed a made-up, truncated example key.
 # Both lines were reworded in the following commit.
+# - apps/api/internal/config/config_test.go:217 (eb6eef8) was a made-up test key
+#   ("AbCdEf…0123456789"); replaced by "test-key" in the following commit.
 73edd7e775309c6f9a8758644043f98cfca036f2:docs/ARCHITECTURE.md:generic-api-key:228
 73edd7e775309c6f9a8758644043f98cfca036f2:docs/integration/menu-api.md:generic-api-key:58
+eb6eef8ed27c81345df26847dd8812f87e99a4a2:apps/api/internal/config/config_test.go:generic-api-key:217

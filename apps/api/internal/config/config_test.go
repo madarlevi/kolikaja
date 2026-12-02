@@ -214,7 +214,7 @@ func TestLogValueHasNoSecrets(t *testing.T) {
 }
 
 func TestStockPhotoSources(t *testing.T) {
-	key := "AbCdEfGhIjKlMnOp0123456789" //nolint:gosec // #nosec G101 -- fake key for the test.
+	key := "test-key" //nolint:gosec // #nosec G101 -- fake key for the test.
 	e := base()
 	e["STOCK_PHOTO_SOURCES"] = "pixabay, unsplash,pexels,pixabay"
 	e["PEXELS_API_KEY"], e["PIXABAY_API_KEY_FILE"], e["PIXABAY_REQUESTS_PER_HOUR"] = key, "/run/secrets/pixabay", "7"
