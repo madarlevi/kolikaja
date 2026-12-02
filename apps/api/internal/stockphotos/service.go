@@ -148,6 +148,8 @@ type Service struct {
 	proc     *photos.Processor
 	signKey  []byte
 	previews *previewCache
+	// searches keeps moderators' search answers for an hour.
+	searches *searchCache
 	// previewBudget bounds the preview downloads of the whole instance per hour.
 	previewBudget *budget
 	slots         chan struct{}
@@ -179,7 +181,7 @@ func New(pool *pgxpool.Pool, o Options) *Service {
 		pool: pool, app: o.AppName, now: o.Now, logger: o.Logger, queue: newFairQueue(queueSize),
 		sources: map[string]source{}, budgets: map[string]*budget{}, proc: photos.NewProcessor(decodeBudget),
 		signKey: make([]byte, 32), previews: newPreviewCache(previewCacheBytes), slots: make(chan struct{}, previewSlots),
-		previewBudget: newBudget(previewDownloadsPerHour, o.Now),
+		previewBudget: newBudget(previewDownloadsPerHour, o.Now), searches: newSearchCache(),
 	}
 	_, _ = rand.Read(s.signKey)
 	names := o.Sources
@@ -602,9 +604,9 @@ func notLetterOrDigit(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsD
 
 // searchFor picks a photo for a pending dish name (see plan). Nothing suitable: status none,
 // retried after 30 days; a transient failure or a used-up budget: retried after an hour.
-// Deleted dormitories and dormitories with the feature switched off are skipped. Automatic
-// picks are not reported as Unsplash downloads (Unsplash asks for that only when a user chooses
-// a photo).
+// Deleted dormitories and dormitories with the feature switched off are skipped. An automatic
+// Unsplash pick is reported to Unsplash's download endpoint like a moderator's choice: the photo
+// is used as the dish's picture (Unsplash API guidelines, docs/DECISIONS.md T-76).
 func (s *Service) searchFor(ctx context.Context, j job) {
 	e, err := getEntry(ctx, s.pool, getActiveEntryQuery, j.DormitoryID, j.Key)
 	if err != nil || e.Status != "pending" {
@@ -641,6 +643,8 @@ func (s *Service) searchFor(ctx context.Context, j job) {
 		}
 		if !saved {
 			s.release(ctx, imageID)
+		} else if picked.Source == SourceUnsplash {
+			s.trackChoice(ctx, picked)
 		}
 		return
 	}
@@ -812,7 +816,8 @@ func (s *Service) refetch(ctx context.Context, e entry, now time.Time) error {
 	}
 }
 
-// trackChoice reports a moderator's choice to Unsplash's download_location. A failed report is
+// trackChoice reports the use of an Unsplash photo (a moderator's choice or an automatic pick) to
+// Unsplash's download_location. A failed report is
 // retried in the background a few times (bounded queue and attempts).
 func (s *Service) trackChoice(ctx context.Context, p Photo) {
 	if p.DownloadLocation == "" || s.tryDownload(ctx, p.DownloadLocation) {
@@ -974,10 +979,20 @@ func (s *Service) Search(ctx context.Context, p principal.Principal, dormitoryID
 	}
 	var list []Photo
 	for _, a := range tries {
+		if cached, ok := s.searches.get(src, a.lang, a.query, s.now()); ok {
+			if list = cached; len(list) > 0 {
+				break
+			}
+			continue
+		}
 		if err = s.spend(src); err != nil {
 			return SearchResult{}, err
 		}
-		if list, err = s.sources[src].Search(ctx, a.query, a.lang, adminPerPage); err != nil || len(list) > 0 {
+		if list, err = s.sources[src].Search(ctx, a.query, a.lang, adminPerPage); err != nil {
+			break
+		}
+		s.searches.put(src, a.lang, a.query, list, s.now())
+		if len(list) > 0 {
 			break
 		}
 	}
@@ -1079,10 +1094,14 @@ func (s *Service) Set(ctx context.Context, p principal.Principal, dormitoryID uu
 		if !slices.Contains(eff, src) {
 			return Entry{}, errSourceOff
 		}
-		if err := s.spend(src); err != nil {
-			return Entry{}, err
+		// A photo from a recent search answer is used as it is; otherwise it is looked up at the source.
+		var cached bool
+		if chosen, cached = s.searches.photo(src, id, s.now()); !cached {
+			if err := s.spend(src); err != nil {
+				return Entry{}, err
+			}
+			chosen, err = s.sources[src].Photo(ctx, id)
 		}
-		chosen, err = s.sources[src].Photo(ctx, id)
 		if err == nil && src == SourceUnsplash {
 			err = s.unsplash.CheckImage(ctx, chosen.ThumbURL)
 		} else if err == nil {
@@ -1215,7 +1234,7 @@ func (s *Service) previewImage(ctx context.Context, src, rawURL string) ([]byte,
 	if img, ok := s.previews.get(key, s.now()); ok {
 		return img, nil
 	}
-	if ok, wait := s.previewBudget.take(); !ok {
+	if ok, wait := s.previewBudget.takeModerator(); !ok {
 		return nil, ErrBudget{RetryAfter: wait}
 	}
 	data, err := s.sources[src].Image(ctx, rawURL)

@@ -503,6 +503,8 @@
     },
     "byline": "Fotó: {{author}} / {{source}}",
     "photoBy": "Fotó:",
+    "unsplashBefore": "Fotó:",
+    "unsplashMiddle": "–",
     "setting": {
       "label": "Internetes fotók az étel képe helyett, ha nincs felhasználói fotó",
       "hint": "A kollégium ételneveit (és a moderátorok keresőszavait) a szerver elküldi a kiválasztott fotóforrásoknak. Az Unsplash képeit a látogatók böngészője közvetlenül az Unsplash szervereiről tölti be, a többi forrás képeit a szerver másolja le és adja tovább, így az IP-címek nem jutnak el hozzájuk.",
@@ -532,6 +534,7 @@
       "wordsHint": "Rossz találat javítására, például a „Tej” ételnévhez: milk glass. Üresen mentve a beépített fordítás működik.",
       "wordsSave": "Keresőszavak mentése",
       "wordsSaved": "A keresőszavak mentve, a szerver új fotót keres.",
+      "budget": "A(z) {{source}} keresési kerete erre az órára elfogyott. Válassz másik forrást, vagy próbáld újra később.",
       "noSources": "Nincs engedélyezett internetes fotóforrás. Az adminisztrátor a kollégium beállításaiban kapcsolhatja be."
     },
     "source": {

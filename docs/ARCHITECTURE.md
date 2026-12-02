@@ -519,7 +519,7 @@ optional moderator `search_words`). Package `internal/stockphotos`:
   Commons (`wikimedia.go`), Openverse (`openverse.go`, thumbnail endpoint only), Pexels (`pexels.go`), Pixabay
   (`pixabay.go`). The operator offers sources with `STOCK_PHOTO_SOURCES` (default all; keyed sources only with a
   key); each dormitory orders the ones it uses (`stock_photo_sources`). Every source has its own hourly budget
-  (`<SOURCE>_REQUESTS_PER_HOUR`); moderators may use half.
+  (`<SOURCE>_REQUESTS_PER_HOUR`); half is reserved for moderators, who may also use the rest (T-76).
 - **Outgoing HTTP** (`source.go`, `web`): https only, a host allowlist per source checked before every request and
   redirect (at most 3, same hosts), 8 MiB image limit, `image/*` required, errors without URLs, the instance
   User-Agent `KoliKaja/<version> (+SOURCE_CODE_URL)`.
@@ -605,8 +605,8 @@ one bucket, so Compose always sets it.
 | `image` | user | 600/min |
 | `invitation` | user and IP | 10/hour (protects 80-bit codes against guessing) |
 | `export` | user | 5/hour |
-| `stock-photos` | user | 20/hour (`searchStockPhotos`, `setStockPhoto`); moderators together may use at most half of the instance's budget of each source (T-69, T-74). `getStockImage` uses the `image` bucket |
-| `stock-preview` | user | 120/hour (`getStockPhotoPreview`); real downloads also count against an instance-wide budget of 600 an hour, cached previews do not (T-74) |
+| `stock-photos` | user | 300/hour (`searchStockPhotos`, `setStockPhoto`); each source's budget keeps half for moderators (background work cannot use it), moderators may also use the rest, and search answers are cached for an hour (T-76); before 0.6.2: 20/hour (T-69, T-74). `getStockImage` uses the `image` bucket |
+| `stock-preview` | user | 3000/hour (`getStockPhotoPreview`, one per search result); real downloads also count against an instance-wide budget of 3000 an hour, cached previews do not (T-74) |
 | per API key | key | `rate_limit_per_minute` (default 60) in addition to the bucket above |
 
 Responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; `429` adds `Retry-After`.

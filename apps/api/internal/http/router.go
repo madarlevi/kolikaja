@@ -216,14 +216,15 @@ func NewRouter(d Deps) (http.Handler, error) {
 					r.Get("/dormitories/{dormitoryId}/photos/{photoId}/images/{variant}", photoH.Image)
 					r.Get("/dormitories/{dormitoryId}/stock-images/{imageId}/{variant}", stockH.Image)
 				})
-				// Search previews (moderators): 120 per hour per user; downloads also count against
-				// the source's budget (docs/DECISIONS.md T-74).
-				r.With(rl(middleware.Rule{Bucket: "stock-preview", Limit: 120, Window: time.Hour, KeyFunc: middleware.ByUserOrIP})).
+				// Search previews (moderators): one per search result (up to 30 a search), so 3000 per
+				// hour per user; real downloads also count against the instance's preview budget and
+				// cached previews are free (docs/DECISIONS.md T-74, T-76).
+				r.With(rl(middleware.Rule{Bucket: "stock-preview", Limit: 3000, Window: time.Hour, KeyFunc: middleware.ByUserOrIP})).
 					Get("/dormitories/{dormitoryId}/stock-photos/preview", stockH.Preview)
-				// Internet photos (moderators): 20 per hour per user; both operations also count
-				// against the instance's budget of the source, of which moderators get at most half.
+				// Internet photos (moderators): 300 per hour per user. The sources are protected by
+				// their own budgets (half reserved for moderators) and by the search cache (T-76).
 				r.Group(func(r chi.Router) {
-					r.Use(rl(middleware.Rule{Bucket: "stock-photos", Limit: 20, Window: time.Hour, KeyFunc: middleware.ByUserOrIP}))
+					r.Use(rl(middleware.Rule{Bucket: "stock-photos", Limit: 300, Window: time.Hour, KeyFunc: middleware.ByUserOrIP}))
 					r.Get("/dormitories/{dormitoryId}/stock-photos/search", stockH.Search)
 					r.Put("/dormitories/{dormitoryId}/stock-photos", stockH.Set)
 				})

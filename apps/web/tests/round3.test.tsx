@@ -3,7 +3,7 @@
 //
 // Round 3: comments, member preferences, dormitory photo settings, the moderator photo picker,
 // multi-source credit lines and cover_mode.
-import "@/i18n";
+import i18n from "@/i18n";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse, type RequestHandler } from "msw";
@@ -74,6 +74,32 @@ describe("credit line and cover_mode", () => {
     expect(within(credit).getByRole("link", { name: "Wikimedia Commons" })).toHaveAttribute("href", wiki.photo_url);
     expect(within(credit).getByRole("link", { name: "CC BY-SA 4.0" })).toHaveAttribute("href", wiki.license_url);
     expect(screen.getByText("Internetes fotó")).toBeInTheDocument();
+  });
+
+  it("credits Unsplash photos the way Unsplash asks: photographer and Unsplash, both linked", async () => {
+    const unsplash: Schemas["StockPhoto"] = {
+      ...wiki,
+      source: "unsplash",
+      image_url: "https://images.unsplash.com/photo-1?w=1080",
+      thumb_url: "https://images.unsplash.com/photo-1?w=400",
+      author_name: "Annie Spratt",
+      author_url: "https://unsplash.com/@anniespratt?utm_source=kolikaja&utm_medium=referral",
+      photo_url: "https://unsplash.com/photos/1?utm_source=kolikaja&utm_medium=referral",
+      license_name: "Unsplash License",
+      license_url: "https://unsplash.com/license",
+    };
+    mealPage({ stock_photo: unsplash });
+    fireEvent.load(await screen.findByRole("img", { name: "Gulyásleves" }));
+    const credit = await screen.findByTestId("stock-credit");
+    expect(credit).toHaveTextContent("Fotó: Annie Spratt – Unsplash · Unsplash License");
+    expect(within(credit).getByRole("link", { name: "Annie Spratt" })).toHaveAttribute("href", unsplash.author_url);
+    expect(within(credit).getByRole("link", { name: "Unsplash" })).toHaveAttribute("href", unsplash.photo_url);
+    await i18n.changeLanguage("en");
+    try {
+      await waitFor(() => expect(screen.getByTestId("stock-credit")).toHaveTextContent("Photo by Annie Spratt on Unsplash · Unsplash License"));
+    } finally {
+      await i18n.changeLanguage("hu");
+    }
   });
 
   it("shows the licence as plain text when it has no link", async () => {
