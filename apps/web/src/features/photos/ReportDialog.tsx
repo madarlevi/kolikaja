@@ -12,6 +12,7 @@ import { useErrorMessage } from "@/components/ui/states";
 import { cn } from "@/lib/cn";
 import { useCreateReport, type ReportReason, type ReportTarget } from "./queries";
 
+const REPORT_TEXT: Partial<Record<ReportTarget, string>> = { stock_photo: "report.textStock", comment: "report.textComment" };
 const REASONS: ReportReason[] = ["not_suitable", "inappropriate", "spam", "harassment", "hate_speech", "other"];
 
 function ReportForm({ dormitoryId, targetType, targetId, onDone }: { dormitoryId: string; targetType: ReportTarget; targetId: string; onDone: () => void }) {
@@ -79,7 +80,7 @@ export function ReportDialog({
 }) {
   const { t } = useTranslation();
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t("report.title")} description={t(targetType === "stock_photo" ? "report.textStock" : "report.text")}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t(targetType === "comment" ? "report.titleComment" : "report.title")} description={t(REPORT_TEXT[targetType] ?? "report.text")}>
       <ReportForm dormitoryId={dormitoryId} targetType={targetType} targetId={targetId} onDone={() => onOpenChange(false)} />
     </Dialog>
   );

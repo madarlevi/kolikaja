@@ -28,6 +28,8 @@ type Service struct {
 	pool              *pgxpool.Pool
 	dormitoryCreation string
 	now               func() time.Time
+	// available are the internet photo sources the instance offers (T-74).
+	available []string
 }
 
 // NewService returns the service. creation is "global_admins" or "all_users".
@@ -85,7 +87,7 @@ func (s *Service) Create(ctx context.Context, p principal.Principal, req CreateR
 	if err := authz.RequireWritable(ctx, s.pool, uuid.Nil, p.UserID); err != nil {
 		return Dormitory{}, err
 	}
-	d, err := validateCreate(req)
+	d, err := s.validateCreate(req)
 	if err != nil {
 		return Dormitory{}, err
 	}
@@ -115,7 +117,7 @@ func (s *Service) Create(ctx context.Context, p principal.Principal, req CreateR
 	return s.Get(ctx, p, d.ID)
 }
 
-func validateCreate(req CreateRequest) (newDormitory, error) {
+func (s *Service) validateCreate(req CreateRequest) (newDormitory, error) {
 	var v validate.Collector
 	d := newDormitory{
 		Slug:            req.Slug,
@@ -126,6 +128,8 @@ func validateCreate(req CreateRequest) (newDormitory, error) {
 		CommentsEnabled: true,
 		PhotosEnabled:   true,
 		StockPhotos:     true,
+		Uploads:         true,
+		Sources:         DefaultSources(),
 	}
 	if len(d.Slug) < 3 || len(d.Slug) > 64 || !slugPattern.MatchString(d.Slug) {
 		v.Add("slug", "invalid_format")
@@ -154,6 +158,14 @@ func validateCreate(req CreateRequest) (newDormitory, error) {
 		}
 		if st.StockPhotosEnabled != nil {
 			d.StockPhotos = *st.StockPhotosEnabled
+		}
+		if st.UserPhotoUploadsEnabled != nil {
+			d.Uploads = *st.UserPhotoUploadsEnabled
+		}
+		if st.StockPhotoSources != nil {
+			if src := s.validSources(&v, *st.StockPhotoSources); src != nil {
+				d.Sources = src
+			}
 		}
 		if st.RatingWindowDays != nil {
 			if *st.RatingWindowDays < 1 || *st.RatingWindowDays > 365 {
@@ -186,6 +198,7 @@ func (s *Service) Get(ctx context.Context, p principal.Principal, id uuid.UUID) 
 	if err != nil {
 		return d, err
 	}
+	d.Settings.StockPhotoSources = s.effectiveSources(d.storedSources)
 	m, err := authz.Lookup(ctx, s.pool, id, p.UserID)
 	if err != nil {
 		return d, err

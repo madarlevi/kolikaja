@@ -21,7 +21,8 @@ type entry struct {
 	Key         string
 	DisplayName string
 	Status      string
-	UnsplashID  *string
+	Source      string
+	SourceID    *string
 	ImageURL    *string
 	ThumbURL    *string
 	Width       *int
@@ -29,8 +30,13 @@ type entry struct {
 	Color       *string
 	AuthorName  *string
 	AuthorUser  *string
+	AuthorURL   *string
 	PageURL     *string
 	DownloadLoc *string
+	LicenseName *string
+	LicenseURL  *string
+	ImageID     *uuid.UUID
+	SearchWords *string
 	ChosenBy    *uuid.UUID
 	Failures    int
 	LastUsedAt  *time.Time
@@ -38,75 +44,113 @@ type entry struct {
 }
 
 func (e entry) hasPhoto() bool {
-	return e.ImageURL != nil && e.ThumbURL != nil && e.Width != nil && e.Height != nil &&
-		e.AuthorName != nil && e.AuthorUser != nil && e.PageURL != nil
+	if e.SourceID == nil || e.Width == nil || e.Height == nil || e.AuthorName == nil || e.PageURL == nil || e.LicenseName == nil {
+		return false
+	}
+	if e.Source == SourceUnsplash {
+		return e.ImageURL != nil && e.ThumbURL != nil && e.AuthorUser != nil
+	}
+	return e.ImageID != nil
 }
 
 // shown reports whether the entry's photo is displayed.
 func (e entry) shown() bool { return (e.Status == "auto" || e.Status == "chosen") && e.hasPhoto() }
 
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
 func (e entry) photo() Photo {
-	p := Photo{Color: e.Color}
-	if e.UnsplashID != nil {
-		p.ID = *e.UnsplashID
-	}
-	if e.DownloadLoc != nil {
-		p.DownloadLocation = *e.DownloadLoc
-	}
-	if e.hasPhoto() {
-		p.ImageURL, p.ThumbURL, p.Width, p.Height = *e.ImageURL, *e.ThumbURL, *e.Width, *e.Height
-		p.AuthorName, p.AuthorUsername, p.PageURL = *e.AuthorName, *e.AuthorUser, *e.PageURL
+	p := Photo{Source: e.Source, ID: deref(e.SourceID), Color: e.Color, DownloadLocation: deref(e.DownloadLoc),
+		ImageURL: deref(e.ImageURL), ThumbURL: deref(e.ThumbURL), AuthorName: deref(e.AuthorName),
+		AuthorUsername: deref(e.AuthorUser), AuthorURL: deref(e.AuthorURL), PageURL: deref(e.PageURL),
+		LicenseName: deref(e.LicenseName), LicenseURL: e.LicenseURL}
+	if e.Width != nil && e.Height != nil {
+		p.Width, p.Height = *e.Width, *e.Height
 	}
 	return p
 }
 
-// Every entry query selects the columns in scanEntry order (written out in full: constant queries only, Semgrep rule).
+// photoArgs are the photo columns in the order of the write queries ($3 to $18): source,
+// source_id, unsplash_id, image_url, thumb_url, width, height, color, author_name,
+// author_username, author_url, photo_page_url, download_location, license_name, license_url,
+// image_id. Remote image links are stored for Unsplash only; the other sources keep a copy.
+func photoArgs(p Photo, imageID *uuid.UUID) []any {
+	var unsplashID, imageURL, thumbURL, authorUser, authorURL, download *string
+	if p.Source == SourceUnsplash {
+		unsplashID, imageURL, thumbURL, authorUser = &p.ID, &p.ImageURL, &p.ThumbURL, &p.AuthorUsername
+		if p.DownloadLocation != "" {
+			download = &p.DownloadLocation
+		}
+		imageID = nil
+	} else {
+		authorURL = &p.AuthorURL
+	}
+	return []any{p.Source, p.ID, unsplashID, imageURL, thumbURL, p.Width, p.Height, p.Color, p.AuthorName, authorUser,
+		authorURL, p.PageURL, download, p.LicenseName, p.LicenseURL, imageID}
+}
+
+// Every entry query selects the columns in scanEntry order (written out in full: constant
+// queries only, Semgrep rule).
 
 func scanEntry(row pgx.Row) (entry, error) {
 	var e entry
-	err := row.Scan(&e.DormitoryID, &e.Key, &e.DisplayName, &e.Status, &e.UnsplashID, &e.ImageURL, &e.ThumbURL,
-		&e.Width, &e.Height, &e.Color, &e.AuthorName, &e.AuthorUser, &e.PageURL, &e.DownloadLoc, &e.ChosenBy,
-		&e.Failures, &e.LastUsedAt, &e.UpdatedAt)
+	err := row.Scan(&e.DormitoryID, &e.Key, &e.DisplayName, &e.Status, &e.Source, &e.SourceID, &e.ImageURL, &e.ThumbURL,
+		&e.Width, &e.Height, &e.Color, &e.AuthorName, &e.AuthorUser, &e.AuthorURL, &e.PageURL, &e.DownloadLoc,
+		&e.LicenseName, &e.LicenseURL, &e.ImageID, &e.SearchWords, &e.ChosenBy, &e.Failures, &e.LastUsedAt, &e.UpdatedAt)
 	return e, err
 }
 
-// lookupQuery returns the dormitory's switch and the entries of the requested names in one query.
+// dormitorySettings are the dormitory's internet photo switches.
+type dormitorySettings struct {
+	Enabled bool
+	Sources []string
+}
+
+// lookupQuery returns the dormitory's switches and the entries of the requested names in one query.
 const lookupQuery = `
-	SELECT d.stock_photos_enabled, s.name_key IS NOT NULL, s.dormitory_id, s.name_key, s.display_name, s.status, s.unsplash_id, s.image_url, s.thumb_url,
-	s.width, s.height, s.color, s.author_name, s.author_username, s.photo_page_url, s.download_location,
-	s.chosen_by, s.failures, s.last_used_at, s.updated_at
+	SELECT d.stock_photos_enabled AND d.photos_enabled, d.stock_photo_sources, s.name_key IS NOT NULL,
+	       s.dormitory_id, s.name_key, s.display_name, s.status, s.source, s.source_id, s.image_url, s.thumb_url,
+	       s.width, s.height, s.color, s.author_name, s.author_username, s.author_url, s.photo_page_url,
+	       s.download_location, s.license_name, s.license_url, s.image_id, s.search_words, s.chosen_by, s.failures,
+	       s.last_used_at, s.updated_at
 	FROM dormitories d
 	LEFT JOIN stock_photos s ON s.dormitory_id = d.id AND s.name_key = ANY($2)
 	WHERE d.id = $1 AND d.deleted_at IS NULL`
 
-// lookup returns the dormitory's switch and its entries for keys.
-func lookup(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, keys []string) (bool, map[string]entry, error) {
+// lookup returns the dormitory's switches and its entries for keys.
+func lookup(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, keys []string) (dormitorySettings, map[string]entry, error) {
 	rows, err := q.Query(ctx, lookupQuery, dormitoryID, keys)
 	if err != nil {
-		return false, nil, fmt.Errorf("stockphotos: lookup: %w", err)
+		return dormitorySettings{}, nil, fmt.Errorf("stockphotos: lookup: %w", err)
 	}
 	defer rows.Close()
-	enabled := false
+	var ds dormitorySettings
 	out := map[string]entry{}
 	for rows.Next() {
 		var found bool
 		var e entry
 		var did *uuid.UUID
-		var key, display, status *string
+		var key, display, status, source *string
 		var failures *int
 		var updated *time.Time
-		if err := rows.Scan(&enabled, &found, &did, &key, &display, &status, &e.UnsplashID, &e.ImageURL, &e.ThumbURL,
-			&e.Width, &e.Height, &e.Color, &e.AuthorName, &e.AuthorUser, &e.PageURL, &e.DownloadLoc, &e.ChosenBy,
+		if err := rows.Scan(&ds.Enabled, &ds.Sources, &found, &did, &key, &display, &status, &source, &e.SourceID,
+			&e.ImageURL, &e.ThumbURL, &e.Width, &e.Height, &e.Color, &e.AuthorName, &e.AuthorUser, &e.AuthorURL,
+			&e.PageURL, &e.DownloadLoc, &e.LicenseName, &e.LicenseURL, &e.ImageID, &e.SearchWords, &e.ChosenBy,
 			&failures, &e.LastUsedAt, &updated); err != nil {
-			return false, nil, fmt.Errorf("stockphotos: lookup: %w", err)
+			return dormitorySettings{}, nil, fmt.Errorf("stockphotos: lookup: %w", err)
 		}
 		if !found {
 			continue
 		}
-		e.DormitoryID, e.Key, e.DisplayName, e.Status, e.Failures, e.UpdatedAt = *did, *key, *display, *status, *failures, *updated
+		e.DormitoryID, e.Key, e.DisplayName, e.Status, e.Source = *did, *key, *display, *status, *source
+		e.Failures, e.UpdatedAt = *failures, *updated
 		out[e.Key] = e
 	}
-	return enabled, out, rows.Err()
+	return ds, out, rows.Err()
 }
 
 // touchQuery refreshes last_used_at, at most once a day per entry.
@@ -133,16 +177,21 @@ func insertPending(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key
 	return nil
 }
 
-const getEntryQuery = `SELECT s.dormitory_id, s.name_key, s.display_name, s.status, s.unsplash_id, s.image_url, s.thumb_url,
-	s.width, s.height, s.color, s.author_name, s.author_username, s.photo_page_url, s.download_location,
-	s.chosen_by, s.failures, s.last_used_at, s.updated_at FROM stock_photos s WHERE s.dormitory_id = $1 AND s.name_key = $2`
+const getEntryQuery = `
+	SELECT s.dormitory_id, s.name_key, s.display_name, s.status, s.source, s.source_id, s.image_url, s.thumb_url,
+	       s.width, s.height, s.color, s.author_name, s.author_username, s.author_url, s.photo_page_url,
+	       s.download_location, s.license_name, s.license_url, s.image_id, s.search_words, s.chosen_by, s.failures,
+	       s.last_used_at, s.updated_at
+	FROM stock_photos s WHERE s.dormitory_id = $1 AND s.name_key = $2`
 
 // getActiveEntryQuery is getEntryQuery for background work: only dormitories that exist and
 // have the feature switched on.
 const getActiveEntryQuery = `
-	SELECT s.dormitory_id, s.name_key, s.display_name, s.status, s.unsplash_id, s.image_url, s.thumb_url,
-	s.width, s.height, s.color, s.author_name, s.author_username, s.photo_page_url, s.download_location,
-	s.chosen_by, s.failures, s.last_used_at, s.updated_at FROM stock_photos s JOIN dormitories d ON d.id = s.dormitory_id
+	SELECT s.dormitory_id, s.name_key, s.display_name, s.status, s.source, s.source_id, s.image_url, s.thumb_url,
+	       s.width, s.height, s.color, s.author_name, s.author_username, s.author_url, s.photo_page_url,
+	       s.download_location, s.license_name, s.license_url, s.image_id, s.search_words, s.chosen_by, s.failures,
+	       s.last_used_at, s.updated_at
+	FROM stock_photos s JOIN dormitories d ON d.id = s.dormitory_id
 	WHERE s.dormitory_id = $1 AND s.name_key = $2 AND d.deleted_at IS NULL AND d.stock_photos_enabled`
 
 var errNoEntry = errors.New("stockphotos: no entry")
@@ -160,26 +209,28 @@ func getEntry(ctx context.Context, q db.Querier, query string, dormitoryID uuid.
 
 // saveAutoQuery stores the server's pick, unless a moderator decided in the meantime.
 const saveAutoQuery = `
-	UPDATE stock_photos SET status = 'auto', unsplash_id = $3, image_url = $4, thumb_url = $5, width = $6, height = $7,
-	       color = $8, author_name = $9, author_username = $10, photo_page_url = $11, download_location = $12,
-	       chosen_by = NULL, checked_at = $13, next_attempt_at = NULL, failures = 0, updated_at = $13
+	UPDATE stock_photos SET status = 'auto', source = $3, source_id = $4, unsplash_id = $5, image_url = $6,
+	       thumb_url = $7, width = $8, height = $9, color = $10, author_name = $11, author_username = $12,
+	       author_url = $13, photo_page_url = $14, download_location = $15, license_name = $16, license_url = $17,
+	       image_id = $18, chosen_by = NULL, checked_at = $19, next_attempt_at = NULL, failures = 0, updated_at = $19
 	WHERE dormitory_id = $1 AND name_key = $2 AND status = 'pending'`
 
-func saveAuto(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key string, p Photo, now time.Time) error {
-	_, err := q.Exec(ctx, saveAutoQuery, dormitoryID, key, p.ID, p.ImageURL, p.ThumbURL, p.Width, p.Height, p.Color,
-		p.AuthorName, p.AuthorUsername, p.PageURL, p.DownloadLocation, now)
+// saveAuto reports whether the pick was saved.
+func saveAuto(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key string, p Photo, imageID *uuid.UUID, now time.Time) (bool, error) {
+	args := append([]any{dormitoryID, key}, photoArgs(p, imageID)...)
+	tag, err := q.Exec(ctx, saveAutoQuery, append(args, now)...)
 	if err != nil {
-		return fmt.Errorf("stockphotos: save: %w", err)
+		return false, fmt.Errorf("stockphotos: save: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() == 1, nil
 }
 
 // noneUntilQuery records that nothing suitable was found; the server tries again later.
 const noneUntilQuery = `
-	UPDATE stock_photos SET status = 'none', unsplash_id = NULL, image_url = NULL, thumb_url = NULL, width = NULL,
-	       height = NULL, color = NULL, author_name = NULL, author_username = NULL, photo_page_url = NULL,
-	       download_location = NULL, chosen_by = NULL, checked_at = NULL, next_attempt_at = $3, failures = 0,
-	       updated_at = $4
+	UPDATE stock_photos SET status = 'none', source = 'unsplash', source_id = NULL, unsplash_id = NULL, image_url = NULL,
+	       thumb_url = NULL, width = NULL, height = NULL, color = NULL, author_name = NULL, author_username = NULL,
+	       author_url = NULL, photo_page_url = NULL, download_location = NULL, license_name = NULL, license_url = NULL,
+	       image_id = NULL, chosen_by = NULL, checked_at = NULL, next_attempt_at = $3, failures = 0, updated_at = $4
 	WHERE dormitory_id = $1 AND name_key = $2 AND status = 'pending'`
 
 func noneUntil(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key string, retry, now time.Time) error {
@@ -212,22 +263,25 @@ func reopen(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key string
 }
 
 const upsertChosenQuery = `
-	INSERT INTO stock_photos (dormitory_id, name_key, display_name, status, unsplash_id, image_url, thumb_url, width,
-	                          height, color, author_name, author_username, photo_page_url, download_location,
+	INSERT INTO stock_photos (dormitory_id, name_key, source, source_id, unsplash_id, image_url, thumb_url, width,
+	                          height, color, author_name, author_username, author_url, photo_page_url,
+	                          download_location, license_name, license_url, image_id, display_name, status,
 	                          chosen_by, checked_at, next_attempt_at, failures, last_used_at, created_at, updated_at)
-	VALUES ($1, $2, $3, 'chosen', $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, NULL, 0, $15, $15, $15)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'chosen',
+	        $20, $21, NULL, 0, $21, $21, $21)
 	ON CONFLICT (dormitory_id, name_key) DO UPDATE SET
-	       display_name = EXCLUDED.display_name, status = 'chosen', unsplash_id = EXCLUDED.unsplash_id,
-	       image_url = EXCLUDED.image_url, thumb_url = EXCLUDED.thumb_url, width = EXCLUDED.width,
-	       height = EXCLUDED.height, color = EXCLUDED.color, author_name = EXCLUDED.author_name,
-	       author_username = EXCLUDED.author_username, photo_page_url = EXCLUDED.photo_page_url,
-	       download_location = EXCLUDED.download_location, chosen_by = EXCLUDED.chosen_by,
+	       display_name = EXCLUDED.display_name, status = 'chosen', source = EXCLUDED.source,
+	       source_id = EXCLUDED.source_id, unsplash_id = EXCLUDED.unsplash_id, image_url = EXCLUDED.image_url,
+	       thumb_url = EXCLUDED.thumb_url, width = EXCLUDED.width, height = EXCLUDED.height, color = EXCLUDED.color,
+	       author_name = EXCLUDED.author_name, author_username = EXCLUDED.author_username,
+	       author_url = EXCLUDED.author_url, photo_page_url = EXCLUDED.photo_page_url,
+	       download_location = EXCLUDED.download_location, license_name = EXCLUDED.license_name,
+	       license_url = EXCLUDED.license_url, image_id = EXCLUDED.image_id, chosen_by = EXCLUDED.chosen_by,
 	       checked_at = EXCLUDED.checked_at, next_attempt_at = NULL, failures = 0, updated_at = EXCLUDED.updated_at`
 
-func upsertChosen(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key, display string, p Photo, by uuid.UUID, now time.Time) error {
-	_, err := q.Exec(ctx, upsertChosenQuery, dormitoryID, key, display, p.ID, p.ImageURL, p.ThumbURL, p.Width, p.Height,
-		p.Color, p.AuthorName, p.AuthorUsername, p.PageURL, p.DownloadLocation, by, now)
-	if err != nil {
+func upsertChosen(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key, display string, p Photo, imageID *uuid.UUID, by uuid.UUID, now time.Time) error {
+	args := append([]any{dormitoryID, key}, photoArgs(p, imageID)...)
+	if _, err := q.Exec(ctx, upsertChosenQuery, append(args, display, by, now)...); err != nil {
 		return fmt.Errorf("stockphotos: choose: %w", err)
 	}
 	return nil
@@ -238,13 +292,16 @@ const upsertNoneQuery = `
 	INSERT INTO stock_photos (dormitory_id, name_key, display_name, status, chosen_by, last_used_at, created_at, updated_at)
 	VALUES ($1, $2, $3, 'none', $4, $5, $5, $5)
 	ON CONFLICT (dormitory_id, name_key) DO UPDATE SET
-	       display_name = EXCLUDED.display_name, status = 'none', unsplash_id = NULL, image_url = NULL,
-	       thumb_url = NULL, width = NULL, height = NULL, color = NULL, author_name = NULL, author_username = NULL,
-	       photo_page_url = NULL, download_location = NULL, chosen_by = EXCLUDED.chosen_by, checked_at = NULL,
-	       next_attempt_at = NULL, failures = 0, updated_at = EXCLUDED.updated_at`
+	       display_name = EXCLUDED.display_name, status = 'none', source = 'unsplash', source_id = NULL,
+	       unsplash_id = NULL, image_url = NULL, thumb_url = NULL, width = NULL, height = NULL, color = NULL,
+	       author_name = NULL, author_username = NULL, author_url = NULL, photo_page_url = NULL,
+	       download_location = NULL, license_name = NULL, license_url = NULL, image_id = NULL,
+	       chosen_by = EXCLUDED.chosen_by, checked_at = NULL, next_attempt_at = NULL, failures = 0,
+	       updated_at = EXCLUDED.updated_at`
 
 // SetNone turns the internet photo of a dish name off in the dormitory, as a moderator's decision
-// (kept until a moderator changes it), for example when a report about the photo is upheld.
+// (kept until a moderator changes it), for example when a report about the photo is upheld. A
+// kept copy is removed by the daily sweep.
 func SetNone(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, dishName string, by uuid.UUID, now time.Time) error {
 	key := Key(dishName)
 	if key == "" {
@@ -260,35 +317,38 @@ func upsertNone(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key, d
 	return nil
 }
 
-// resetPendingQuery is "auto" from a moderator: forget the choice and search again.
+// resetPendingQuery is "auto" from a moderator: forget the choice and search again. $5 tells
+// whether the search words change ($6, NULL clears them).
 const resetPendingQuery = `
-	INSERT INTO stock_photos (dormitory_id, name_key, display_name, status, last_used_at, created_at, updated_at)
-	VALUES ($1, $2, $3, 'pending', $4, $4, $4)
+	INSERT INTO stock_photos (dormitory_id, name_key, display_name, status, search_words, last_used_at, created_at, updated_at)
+	VALUES ($1, $2, $3, 'pending', CASE WHEN $5 THEN $6::text END, $4, $4, $4)
 	ON CONFLICT (dormitory_id, name_key) DO UPDATE SET
-	       display_name = EXCLUDED.display_name, status = 'pending', unsplash_id = NULL, image_url = NULL,
-	       thumb_url = NULL, width = NULL, height = NULL, color = NULL, author_name = NULL, author_username = NULL,
-	       photo_page_url = NULL, download_location = NULL, chosen_by = NULL, checked_at = NULL,
-	       next_attempt_at = NULL, failures = 0, updated_at = EXCLUDED.updated_at`
+	       display_name = EXCLUDED.display_name, status = 'pending', source = 'unsplash', source_id = NULL,
+	       unsplash_id = NULL, image_url = NULL, thumb_url = NULL, width = NULL, height = NULL, color = NULL,
+	       author_name = NULL, author_username = NULL, author_url = NULL, photo_page_url = NULL,
+	       download_location = NULL, license_name = NULL, license_url = NULL, image_id = NULL,
+	       search_words = CASE WHEN $5 THEN $6::text ELSE stock_photos.search_words END,
+	       chosen_by = NULL, checked_at = NULL, next_attempt_at = NULL, failures = 0, updated_at = EXCLUDED.updated_at`
 
-func resetPending(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key, display string, now time.Time) error {
-	if _, err := q.Exec(ctx, resetPendingQuery, dormitoryID, key, display, now); err != nil {
+func resetPending(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key, display string, now time.Time, setWords bool, words *string) error {
+	if _, err := q.Exec(ctx, resetPendingQuery, dormitoryID, key, display, now, setWords, words); err != nil {
 		return fmt.Errorf("stockphotos: reset: %w", err)
 	}
 	return nil
 }
 
-// checkedOKQuery records a working link (and restores a broken choice whose photo is back).
+// checkedOKQuery records a working photo (and restores a broken choice whose photo is back).
 const checkedOKQuery = `
 	UPDATE stock_photos SET status = CASE WHEN status = 'broken' THEN 'chosen' ELSE status END,
-	       image_url = $3, thumb_url = $4, width = $5, height = $6, color = $7, author_name = $8,
-	       author_username = $9, photo_page_url = $10, download_location = $11,
-	       checked_at = $12, next_attempt_at = NULL, failures = 0, updated_at = $12
+	       source = $3, source_id = $4, unsplash_id = $5, image_url = $6, thumb_url = $7, width = $8, height = $9,
+	       color = $10, author_name = $11, author_username = $12, author_url = $13, photo_page_url = $14,
+	       download_location = $15, license_name = $16, license_url = $17, image_id = $18,
+	       checked_at = $19, next_attempt_at = NULL, failures = 0, updated_at = $19
 	WHERE dormitory_id = $1 AND name_key = $2 AND status IN ('auto', 'chosen', 'broken')`
 
-func checkedOK(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key string, p Photo, now time.Time) error {
-	_, err := q.Exec(ctx, checkedOKQuery, dormitoryID, key, p.ImageURL, p.ThumbURL, p.Width, p.Height, p.Color,
-		p.AuthorName, p.AuthorUsername, p.PageURL, p.DownloadLocation, now)
-	if err != nil {
+func checkedOK(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key string, p Photo, imageID *uuid.UUID, now time.Time) error {
+	args := append([]any{dormitoryID, key}, photoArgs(p, imageID)...)
+	if _, err := q.Exec(ctx, checkedOKQuery, append(args, now)...); err != nil {
 		return fmt.Errorf("stockphotos: checked: %w", err)
 	}
 	return nil
@@ -306,11 +366,13 @@ func goneOnce(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key stri
 	return nil
 }
 
-// researchQuery sends a gone automatic pick back to the search.
+// researchQuery sends an automatic pick back to the search (gone, or its source switched off).
 const researchQuery = `
-	UPDATE stock_photos SET status = 'pending', unsplash_id = NULL, image_url = NULL, thumb_url = NULL, width = NULL,
-	       height = NULL, color = NULL, author_name = NULL, author_username = NULL, photo_page_url = NULL,
-	       download_location = NULL, checked_at = NULL, next_attempt_at = NULL, failures = 0, updated_at = $3
+	UPDATE stock_photos SET status = 'pending', source = 'unsplash', source_id = NULL, unsplash_id = NULL,
+	       image_url = NULL, thumb_url = NULL, width = NULL, height = NULL, color = NULL, author_name = NULL,
+	       author_username = NULL, author_url = NULL, photo_page_url = NULL, download_location = NULL,
+	       license_name = NULL, license_url = NULL, image_id = NULL, checked_at = NULL, next_attempt_at = NULL,
+	       failures = 0, updated_at = $3
 	WHERE dormitory_id = $1 AND name_key = $2 AND status = 'auto'`
 
 func research(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, key string, now time.Time) error {
@@ -346,14 +408,16 @@ const dueSearchQuery = `
 	ORDER BY turn, updated_at, dormitory_id
 	LIMIT $2`
 
-// dueCheckQuery lists saved photos whose link check is due: daily for shown photos, soon after
-// a first definite failure or a transient error (next_attempt_at), weekly for broken choices.
+// dueCheckQuery lists saved photos whose check is due: daily for shown Unsplash photos, monthly
+// for kept copies of other sources ($5), soon after a first definite failure or a transient
+// error (next_attempt_at), weekly for broken choices.
 const dueCheckQuery = `
 	SELECT s.dormitory_id, s.name_key, s.status
 	FROM stock_photos s JOIN dormitories d ON d.id = s.dormitory_id
 	WHERE d.deleted_at IS NULL AND d.stock_photos_enabled
 	  AND (s.next_attempt_at IS NULL OR s.next_attempt_at <= $1)
-	  AND ((s.status IN ('auto', 'chosen') AND (s.checked_at IS NULL OR s.checked_at <= $2 OR s.next_attempt_at <= $1))
+	  AND ((s.status IN ('auto', 'chosen') AND (s.checked_at IS NULL OR s.next_attempt_at <= $1
+	         OR s.checked_at <= CASE WHEN s.source = 'unsplash' THEN $2::timestamptz ELSE $5::timestamptz END))
 	    OR (s.status = 'broken' AND s.checked_at <= $3))
 	ORDER BY s.checked_at NULLS FIRST
 	LIMIT $4`
@@ -386,7 +450,7 @@ func dueSearches(ctx context.Context, q db.Querier, now time.Time, limit int) ([
 }
 
 func dueChecks(ctx context.Context, q db.Querier, now time.Time, limit int) ([]work, error) {
-	rows, err := q.Query(ctx, dueCheckQuery, now, now.Add(-recheckAfter), now.Add(-recheckBroken), limit)
+	rows, err := q.Query(ctx, dueCheckQuery, now, now.Add(-recheckAfter), now.Add(-recheckBroken), limit, now.Add(-recheckCopy))
 	if err != nil {
 		return nil, fmt.Errorf("stockphotos: due: %w", err)
 	}
@@ -394,7 +458,7 @@ func dueChecks(ctx context.Context, q db.Querier, now time.Time, limit int) ([]w
 }
 
 // cleanupQuery deletes automatic entries no menu used for a long time; moderators' decisions
-// (chosen, and none with chosen_by) stay.
+// (chosen, and none with chosen_by) stay. Kept copies go with the daily sweep.
 const cleanupQuery = `
 	DELETE FROM stock_photos
 	WHERE (status IN ('auto', 'pending') OR (status = 'none' AND chosen_by IS NULL))
@@ -408,19 +472,53 @@ func cleanup(ctx context.Context, q db.Querier, before time.Time) (int64, error)
 	return tag.RowsAffected(), nil
 }
 
-// dormitoryEnabledQuery is the dormitory's switch (false for deleted dormitories).
-const dormitoryEnabledQuery = `SELECT stock_photos_enabled FROM dormitories WHERE id = $1 AND deleted_at IS NULL`
+// dormitorySettingsQuery are the dormitory's switches (photos off also turns internet photos off).
+const dormitorySettingsQuery = `
+	SELECT stock_photos_enabled AND photos_enabled, stock_photo_sources FROM dormitories WHERE id = $1 AND deleted_at IS NULL`
 
-func dormitoryEnabled(ctx context.Context, q db.Querier, dormitoryID uuid.UUID) (bool, error) {
-	var on bool
-	err := q.QueryRow(ctx, dormitoryEnabledQuery, dormitoryID).Scan(&on)
+func loadSettings(ctx context.Context, q db.Querier, dormitoryID uuid.UUID) (dormitorySettings, error) {
+	var ds dormitorySettings
+	err := q.QueryRow(ctx, dormitorySettingsQuery, dormitoryID).Scan(&ds.Enabled, &ds.Sources)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return dormitorySettings{}, nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("stockphotos: dormitory: %w", err)
+		return ds, fmt.Errorf("stockphotos: dormitory: %w", err)
 	}
-	return on, nil
+	return ds, nil
+}
+
+// referencedQuery returns the given image IDs that an entry still uses.
+const referencedQuery = `SELECT DISTINCT image_id FROM stock_photos WHERE image_id = ANY($1)`
+
+func referenced(ctx context.Context, q db.Querier, ids []uuid.UUID) (map[uuid.UUID]bool, error) {
+	rows, err := q.Query(ctx, referencedQuery, ids)
+	if err != nil {
+		return nil, fmt.Errorf("stockphotos: images: %w", err)
+	}
+	defer rows.Close()
+	out := map[uuid.UUID]bool{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("stockphotos: images: %w", err)
+		}
+		out[id] = true
+	}
+	return out, rows.Err()
+}
+
+// shownImageQuery: the image belongs to a shown entry of the dormitory.
+const shownImageQuery = `
+	SELECT EXISTS (SELECT 1 FROM stock_photos
+	               WHERE dormitory_id = $1 AND image_id = $2 AND status IN ('auto', 'chosen'))`
+
+func shownImage(ctx context.Context, q db.Querier, dormitoryID, imageID uuid.UUID) (bool, error) {
+	var ok bool
+	if err := q.QueryRow(ctx, shownImageQuery, dormitoryID, imageID).Scan(&ok); err != nil {
+		return false, fmt.Errorf("stockphotos: image: %w", err)
+	}
+	return ok, nil
 }
 
 // mealNamesQuery lists the distinct names of the dormitory's current dishes (non-deleted meals

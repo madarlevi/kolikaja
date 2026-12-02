@@ -15,9 +15,14 @@ import (
 type Settings struct {
 	CommentsEnabled bool `json:"comments_enabled"`
 	PhotosEnabled   bool `json:"photos_enabled"`
+	// UserPhotoUploadsEnabled lets members upload meal photos (T-73).
+	UserPhotoUploadsEnabled bool `json:"user_photo_uploads_enabled"`
 	// StockPhotosEnabled shows internet photos for dishes without a user photo (T-69).
 	StockPhotosEnabled bool `json:"stock_photos_enabled"`
-	RatingWindowDays   *int `json:"rating_window_days"`
+	// StockPhotoSources are the enabled internet photo sources in priority order, limited to the
+	// sources the instance offers (T-74).
+	StockPhotoSources []string `json:"stock_photo_sources"`
+	RatingWindowDays  *int     `json:"rating_window_days"`
 }
 
 // SanctionSummary is the contract schema SanctionSummary.
@@ -53,6 +58,8 @@ type Dormitory struct {
 	CreatedAt    time.Time       `json:"created_at"`
 	UpdatedAt    time.Time       `json:"updated_at"`
 	MyMembership *MembershipInfo `json:"my_membership"`
+	// storedSources is the stored source list, including sources the instance does not offer.
+	storedSources []string
 }
 
 // Summary is the contract schema DormitorySummary.
@@ -90,10 +97,12 @@ type MembershipList struct {
 
 // SettingsInput is the contract schema DormitorySettingsInput.
 type SettingsInput struct {
-	CommentsEnabled    *bool `json:"comments_enabled"`
-	PhotosEnabled      *bool `json:"photos_enabled"`
-	StockPhotosEnabled *bool `json:"stock_photos_enabled"`
-	RatingWindowDays   *int  `json:"rating_window_days"`
+	CommentsEnabled         *bool     `json:"comments_enabled"`
+	PhotosEnabled           *bool     `json:"photos_enabled"`
+	UserPhotoUploadsEnabled *bool     `json:"user_photo_uploads_enabled"`
+	StockPhotosEnabled      *bool     `json:"stock_photos_enabled"`
+	StockPhotoSources       *[]string `json:"stock_photo_sources"`
+	RatingWindowDays        *int      `json:"rating_window_days"`
 }
 
 // CreateRequest is the contract schema CreateDormitoryRequest.

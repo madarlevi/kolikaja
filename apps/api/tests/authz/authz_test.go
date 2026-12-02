@@ -21,9 +21,13 @@ import (
 
 var env *testenv.Env
 
-// Internet photos are on in this package (fake Unsplash), so their operations can be checked.
+// Internet photos are on in this package (fake Unsplash and Wikimedia Commons), so their
+// operations can be checked.
 func TestMain(m *testing.M) {
-	testenv.Main(m, &env, func(c *config.Config) { c.UnsplashAccessKey = "enabled" })
+	testenv.Main(m, &env, func(c *config.Config) {
+		c.UnsplashAccessKey = "enabled"
+		c.StockPhotoSources = []string{"unsplash", "wikimedia"}
+	})
 }
 
 const v1 = testenv.V1

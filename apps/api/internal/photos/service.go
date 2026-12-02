@@ -78,7 +78,7 @@ func (s *Service) CheckUpload(ctx context.Context, p principal.Principal, dormit
 	if err != nil {
 		return err
 	}
-	if !info.PhotosEnabled {
+	if !info.PhotosEnabled || !info.UploadsEnabled {
 		return errFeature
 	}
 	now := s.now().UTC()

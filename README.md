@@ -133,7 +133,7 @@ give `:X.Y.Z`, `:X.Y` and `:latest`). Replace the `image:` line in step 3 with:
 
    (The same file is [`docker-compose.yml`](docker-compose.yml) in this repository.)
 4. Optional: put settings into a file called `.env` in the same folder, one `NAME=value` per line, for
-   example the Unsplash key for internet photos (`UNSPLASH_ACCESS_KEY=…`). All settings are in
+   example an Unsplash key for more internet photos (`UNSPLASH_ACCESS_KEY=…`). All settings are in
    [`deploy/env.example`](deploy/env.example). Without a `.env` everything runs with the defaults.
 5. Run `docker compose up -d` in that folder.
 6. Open **http://&lt;this computer's address&gt;:8080** (on the same computer: http://localhost:8080)
@@ -254,9 +254,13 @@ Nothing needs to be configured. To change a setting, add it under `environment:`
 | `TRUSTED_PROXIES` | empty | CIDR ranges of reverse proxies whose `X-Forwarded-For` header is trusted |
 | `PRIVACY_POLICY_URL`, `TERMS_URL`, `TRADEMARKS_URL`, `OPERATOR_CONTACT` | empty | Your legal links and contact, shown in the apps |
 | `SOURCE_CODE_URL` | this repository | Where users can get the source code. Change it if you run a modified version (AGPL-3.0) |
-| `UNSPLASH_ACCESS_KEY` | empty | Your [Unsplash API](https://unsplash.com/developers) access key. Turns on internet photos for dishes without a user photo (marked "Internetes fotó", credited to the photographer; each dormitory can switch them off). The server sends the dish names (and moderators' search words) to Unsplash, and the images load directly from Unsplash, which then sees the visitors' IP addresses; name Unsplash in your privacy policy. Keep the key private (it can also be read from a file with `UNSPLASH_ACCESS_KEY_FILE`) |
+| `STOCK_PHOTO_SOURCES` | all | Internet photo sources the server may use for dishes without a user photo, comma-separated: `wikimedia`, `openverse`, `unsplash`, `pexels`, `pixabay`; `none` turns internet photos (and every outgoing request) off. Unsplash, Pexels and Pixabay are used only with their key, so by default Wikimedia Commons and Openverse are used without any key. The server sends dish names (and moderators' search words) to the sources; photos other than Unsplash are downloaded once and served by your server, so the sources do not see your visitors. Each dormitory can choose and order its sources or switch internet photos off. Name the sources you use in your privacy policy |
+| `UNSPLASH_ACCESS_KEY` | empty | Your [Unsplash API](https://unsplash.com/developers) access key. Adds Unsplash as a source (images load directly from Unsplash, which then sees the visitors' IP addresses). Keep the key private (it can also be read from a file with `UNSPLASH_ACCESS_KEY_FILE`) |
 | `UNSPLASH_REQUESTS_PER_HOUR` | `40` | Unsplash request budget of the server (as of 2026-11: demo keys allow 50 per hour, approved production keys 1000); moderators may use at most half |
 | `UNSPLASH_APP_NAME` | `kolikaja` | Application name for the Unsplash attribution links |
+| `PEXELS_API_KEY` | empty | Your [Pexels API](https://www.pexels.com/api/) key; adds Pexels as a source (or `PEXELS_API_KEY_FILE`) |
+| `PIXABAY_API_KEY` | empty | Your [Pixabay API](https://pixabay.com/api/docs/) key; adds Pixabay as a source, safe search on (or `PIXABAY_API_KEY_FILE`) |
+| `WIKIMEDIA_REQUESTS_PER_HOUR`, `OPENVERSE_REQUESTS_PER_HOUR`, `PEXELS_REQUESTS_PER_HOUR`, `PIXABAY_REQUESTS_PER_HOUR` | `200`, `4`, `150`, `100` | Request budget of the server per source (1–5000); moderators may use at most half. Openverse allows about 100 anonymous requests a day |
 | `PHOTO_DECODE_MEMORY_MB` | `256` | Memory the server may use for decoding photos at the same time (64–2048). Larger values allow bigger or more simultaneous uploads; a photo that alone needs more is refused |
 | `GOMEMLIMIT` | none | Go runtime soft memory limit; recommended: about `PHOTO_DECODE_MEMORY_MB` plus 256 MiB, for example `GOMEMLIMIT=512MiB` |
 | `PHOTO_UPLOAD_CONCURRENCY` | `4` | Photo uploads received or processed at the same time (1–64, at most 2 per user); more get "try again in a few seconds" |

@@ -16,7 +16,6 @@ import (
 	"github.com/madarlevi/kolikaja/apps/api/internal/audit"
 	"github.com/madarlevi/kolikaja/apps/api/internal/authz"
 	"github.com/madarlevi/kolikaja/apps/api/internal/mealwindow"
-	"github.com/madarlevi/kolikaja/apps/api/internal/photos"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/apierror"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/db"
 	"github.com/madarlevi/kolikaja/apps/api/internal/platform/validate"
@@ -171,26 +170,16 @@ func (s *Service) loadMenus(ctx context.Context, dormitoryID, userID uuid.UUID, 
 	if err != nil {
 		return nil, err
 	}
-	covers, err := photos.Covers(ctx, s.pool, dormitoryID, userID, mealIDs, s.now())
-	if err != nil {
-		return nil, err
-	}
-	names := make([]string, 0, len(meals))
+	slots := make([]coverSlot, len(meals))
 	for i := range meals {
-		meals[i].CoverPhoto = covers[meals[i].ID]
-		if meals[i].CoverPhoto == nil {
-			names = append(names, meals[i].Name)
-		}
+		m := &meals[i]
+		slots[i] = coverSlot{mealID: m.ID, name: m.Name, mode: &m.CoverMode, pinned: m.coverPhotoID, cover: &m.CoverPhoto, stock: &m.StockPhoto}
 	}
-	stock, err := s.stockPhotos(ctx, dormitoryID, names)
-	if err != nil {
+	if err := s.fillCovers(ctx, dormitoryID, userID, slots); err != nil {
 		return nil, err
 	}
 	for _, meal := range meals {
 		applyExtras(&meal, extras)
-		if meal.CoverPhoto == nil {
-			meal.StockPhoto = stock[stockphotos.Key(meal.Name)]
-		}
 		i := index[meal.MenuID]
 		menus[i].Meals = append(menus[i].Meals, meal)
 	}
@@ -381,17 +370,9 @@ func (s *Service) meal(ctx context.Context, p principal.Principal, dormitoryID, 
 	}
 	d.CommentCount, d.PhotoCount = x.Comments[mealID], x.Photos[mealID]
 	d.RatingOpen, d.RatingClosesAt = ratingWindow(row, dc, s.now())
-	covers, err := photos.Covers(ctx, s.pool, dormitoryID, p.UserID, []uuid.UUID{mealID}, s.now())
-	if err != nil {
+	slot := coverSlot{mealID: mealID, name: d.Name, mode: &d.CoverMode, pinned: d.coverPhotoID, cover: &d.CoverPhoto, stock: &d.StockPhoto}
+	if err := s.fillCovers(ctx, dormitoryID, p.UserID, []coverSlot{slot}); err != nil {
 		return MealDetail{}, err
-	}
-	d.CoverPhoto = covers[mealID]
-	if d.CoverPhoto == nil {
-		stock, err := s.stockPhotos(ctx, dormitoryID, []string{d.Name})
-		if err != nil {
-			return MealDetail{}, err
-		}
-		d.StockPhoto = stock[stockphotos.Key(d.Name)]
 	}
 	return d, nil
 }

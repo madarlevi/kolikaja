@@ -84,7 +84,8 @@ func listMenus(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, from, t
 
 func mealsOfMenus(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, menuIDs []uuid.UUID) ([]MealSummary, error) {
 	rows, err := q.Query(ctx, `
-		SELECT m.id, m.menu_id, m.name, m.description, m.allergens, m.allergen_note, m.position, c.id, c.name, c.position
+		SELECT m.id, m.menu_id, m.name, m.description, m.allergens, m.allergen_note, m.position, c.id, c.name, c.position,
+		       m.cover_mode, m.cover_photo_id
 		FROM meals m
 		LEFT JOIN meal_categories c ON c.id = m.category_id AND c.dormitory_id = m.dormitory_id AND c.deleted_at IS NULL
 		WHERE m.dormitory_id = $1 AND m.menu_id = ANY($2) AND m.deleted_at IS NULL
@@ -100,7 +101,7 @@ func mealsOfMenus(ctx context.Context, q db.Querier, dormitoryID uuid.UUID, menu
 		var catName *string
 		var catPos *int
 		if err := rows.Scan(&s.ID, &s.MenuID, &s.Name, &s.Description, &s.Allergens, &s.AllergenNote, &s.Position,
-			&catID, &catName, &catPos); err != nil {
+			&catID, &catName, &catPos, &s.CoverMode, &s.coverPhotoID); err != nil {
 			return nil, fmt.Errorf("menus: meals scan: %w", err)
 		}
 		if catID != nil {
@@ -124,13 +125,13 @@ func loadMeal(ctx context.Context, q db.Querier, dormitoryID, mealID uuid.UUID) 
 	var catPos *int
 	err := q.QueryRow(ctx, `
 		SELECT m.id, m.name, m.description, m.allergens, m.allergen_note, m.position,
-		       n.id, n.menu_date, n.meal_period, n.status, c.id, c.name, c.position
+		       n.id, n.menu_date, n.meal_period, n.status, c.id, c.name, c.position, m.cover_mode, m.cover_photo_id
 		FROM meals m
 		JOIN menus n ON n.id = m.menu_id AND n.dormitory_id = m.dormitory_id AND n.deleted_at IS NULL
 		LEFT JOIN meal_categories c ON c.id = m.category_id AND c.dormitory_id = m.dormitory_id AND c.deleted_at IS NULL
 		WHERE m.id = $1 AND m.dormitory_id = $2 AND m.deleted_at IS NULL`, mealID, dormitoryID).Scan(
 		&d.ID, &d.Name, &d.Description, &d.Allergens, &d.AllergenNote, &d.Position,
-		&d.Menu.ID, &r.MenuDate, &d.Menu.MealPeriod, &d.Menu.Status, &catID, &catName, &catPos)
+		&d.Menu.ID, &r.MenuDate, &d.Menu.MealPeriod, &d.Menu.Status, &catID, &catName, &catPos, &d.CoverMode, &d.coverPhotoID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return r, errNotFound
 	}

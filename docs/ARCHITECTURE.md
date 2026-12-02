@@ -431,6 +431,7 @@ so the test tables can be checked against the contract automatically.
 | `user_sanctions` | 0013 | suspensions and bans | `dormitory_id` or NULL (instance) | `revoked_at` | cited report in same dormitory and about the sanctioned user |
 | `api_keys` | 0014 | server-to-server keys | `dormitory_id` or NULL (instance) | `revoked_at` | unique prefix and hash; instance keys only `dormitories:read` |
 | `audit_logs` | 0015 | append-only audit trail | `dormitory_id` (optional) | retention purge only | triggers reject UPDATE, TRUNCATE and DELETE of rows younger than 30 days |
+| `member_preferences` | 0018 | display preferences of a member (`hidden_meal_periods`) | `dormitory_id` | hard (cascade with the membership's dormitory or user) | PK (dormitory, user); known meal periods only |
 
 The 15 tables required by SPEC §6 are all present; the six additional tables (`refresh_tokens`,
 `password_reset_tokens`, `meal_categories`, `user_avatars`, `announcements`, `user_sanctions`) are recorded
@@ -504,6 +505,48 @@ evidence until the report is resolved and is deleted afterwards.
 The iOS and Android apps downscale and convert to JPEG before upload (HEIC is not accepted by the server).
 Avatars keep the contract's older upload schema and are not built yet.
 
+**Cover (T-73).** `meals.cover_mode` is `auto` (the ranking above), `photo` (`cover_photo_id`, pinned by a moderator
+with `setMealCover`: a ready photo of the meal in any review state, shown to everyone) or `none` (no user cover and
+no internet photo). A pinned photo that is no longer ready falls back to `auto` when the meal is read. With
+`photos_enabled = false` no cover and no internet photo is shown; with `user_photo_uploads_enabled = false`
+uploads answer `403 feature_disabled` and existing photos stay.
+
+## 8a. Internet photos (T-69, T-74)
+Dishes without a user cover can show an internet photo from a per-dormitory dictionary
+(`stock_photos`: normalised dish name → photo of one source, status `pending`/`auto`/`chosen`/`none`/`broken`,
+optional moderator `search_words`). Package `internal/stockphotos`:
+- **Sources** (`source` interface: `Search`, `Photo`, `Image`): Unsplash (`unsplash.go`, hotlinked), Wikimedia
+  Commons (`wikimedia.go`), Openverse (`openverse.go`, thumbnail endpoint only), Pexels (`pexels.go`), Pixabay
+  (`pixabay.go`). The operator offers sources with `STOCK_PHOTO_SOURCES` (default all; keyed sources only with a
+  key); each dormitory orders the ones it uses (`stock_photo_sources`). Every source has its own hourly budget
+  (`<SOURCE>_REQUESTS_PER_HOUR`); moderators may use half.
+- **Outgoing HTTP** (`source.go`, `web`): https only, a host allowlist per source checked before every request and
+  redirect (at most 3, same hosts), 8 MiB image limit, `image/*` required, errors without URLs, the instance
+  User-Agent `KoliKaja/<version> (+SOURCE_CODE_URL)`.
+- **Licenses**: CC0, public domain, CC BY, CC BY-SA and the Unsplash/Pexels/Pixabay licenses; NC, ND, GFDL-only and
+  unknown licenses are dropped when results are converted.
+- **Automatic pick** (background worker, never in a request): moderator search words on every source; otherwise the
+  Hungarian name on Wikimedia Commons (title must contain it), then the glossary translation (`glossary.go`,
+  `Translate`) on every source in the dormitory's order; candidates of at least 600 px, landscape first. Unsplash
+  results must load; other photos are downloaded, re-encoded by `photos.Processor` (no metadata) and kept as
+  `DATA_DIR/stock/<imageId>/{medium,thumb}.jpg` (`images.go`, `os.Root`). Nothing suitable: retried after 30 days;
+  transient errors: after an hour.
+- **Serving**: Unsplash photos are links to `images.unsplash.com`; copies are served by `getStockImage` after the
+  membership check, only while a shown entry of that dormitory uses them. Moderator search previews of copy-based
+  sources go through `getStockPhotoPreview`, which fetches only thumbnail URLs the server signed (HMAC-SHA-256 with a
+  key generated at start, dormitory + source + URL + expiry, one hour).
+- **Upkeep**: Unsplash links are checked daily, copies at their source every 30 days (a second definite failure
+  replaces an automatic pick or marks a moderator's choice broken); replaced copies are deleted at once, orphans by
+  a daily sweep; entries unused for 180 days are removed (moderators' decisions stay).
+
+## 8b. Comments and member preferences (T-73)
+Comments (`internal/comments`): members of the dormitory on published meals (drafts for moderators), body 1–2000
+characters, author edits within 15 minutes, author deletion clears the body, moderators remove comments of lower
+roles (latest role) with an audit entry. `comments_enabled = false` refuses writes and lists an empty page. A new
+comment notifies the meal's earlier commenters (`comment.created`, grouped per meal).
+Member preferences (`member_preferences`, migration 0018): `hidden_meal_periods` per member and dormitory, stored by
+the server and applied by the clients.
+
 ## 9. Notifications and announcements
 - In-app only. Kinds: `comment.created` (earlier commenters of the same meal, grouped per meal while unread),
   `announcement.published` (priority `important`, every active member with announcement notifications on),
@@ -560,7 +603,7 @@ one bucket, so Compose always sets it.
 | `image` | user | 600/min |
 | `invitation` | user and IP | 10/hour (protects 80-bit codes against guessing) |
 | `export` | user | 5/hour |
-| `stock-photos` | user | 20/hour (`searchStockPhotos`, `setStockPhoto`); moderators together may use at most half of the instance's Unsplash budget (T-69) |
+| `stock-photos` | user | 20/hour (`searchStockPhotos`, `setStockPhoto`); moderators together may use at most half of the instance's budget of each source (T-69, T-74). `getStockImage` and `getStockPhotoPreview` use the `image` bucket |
 | per API key | key | `rate_limit_per_minute` (default 60) in addition to the bucket above |
 
 Responses carry `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`; `429` adds `Retry-After`.
@@ -661,20 +704,26 @@ a DML-only runtime role is a documented hardening option for phase 3.
 - `log/slog` JSON logs with request ID, user ID (when known), route, status and duration. Redacted:
   `Authorization`, `Cookie`, `Set-Cookie`, `X-API-Key`, `X-CSRF-Token`, request bodies of auth endpoints,
   passwords, tokens, e-mail addresses in error paths.
-- No telemetry, analytics or third-party calls of any kind, with one operator-controlled exception: when the
-  operator sets `UNSPLASH_ACCESS_KEY`, the server calls `api.unsplash.com` with the access key, the dish names of
-  the dormitory menus and moderators' search words (plus photo IDs for look-ups, link checks and the download
-  notification when a moderator chooses a photo; Unsplash sees the server's IP address), and clients load the chosen
-  images directly from `images.unsplash.com` (Unsplash requires hotlinking), so Unsplash sees the viewers' IP
-  addresses and user agents. The operator's privacy policy (`PRIVACY_POLICY_URL`) must name Unsplash as a recipient
-  (TODO(operator)). Each dormitory can switch it off; every such image is marked as an internet
-  photo (T-69). Without the key the web app loads no external resources.
+- No telemetry, analytics or third-party calls of any kind, with one operator-controlled exception, internet
+  photos (§8a, T-69, T-74): the server sends the dish names of the dormitory menus and moderators' search words
+  (plus photo IDs for look-ups and checks) to the offered photo sources and downloads their images; the sources see
+  the server's IP address and the User-Agent `KoliKaja/<version> (+SOURCE_CODE_URL)`, nothing about the operator or
+  the users. By default (`STOCK_PHOTO_SOURCES` unset) the keyless sources Wikimedia Commons and Openverse are
+  offered; `STOCK_PHOTO_SOURCES=none` turns all outgoing calls off. Only Unsplash photos are loaded by the clients
+  directly from `images.unsplash.com` (Unsplash requires hotlinking), so only Unsplash sees viewers' IP addresses
+  and user agents; every other source is served from the server. The operator's privacy policy
+  (`PRIVACY_POLICY_URL`) must name the offered sources (TODO(operator)). Each dormitory can switch internet photos
+  off or choose its sources; every such image is marked as an internet photo. Without Unsplash the web app loads
+  no external resources.
 - Personal data categories and retention will be described in `PRIVACY.md` (phase 7); operators complete it.
 
 ## 16. Licensing notes
-- Internet photos (T-69) are not part of KoliKaja and not covered by AGPL-3.0-only: they stay on Unsplash under the
-  Unsplash License and the Unsplash API Guidelines (hotlinked, credited "Photo by <author> on Unsplash" with
-  referral links wherever shown). Forks that keep the feature must keep the credit.
+- Internet photos (T-69, T-74) are not part of KoliKaja and not covered by AGPL-3.0-only. Unsplash photos stay on
+  Unsplash under the Unsplash License and the Unsplash API Guidelines (hotlinked, credited with referral links).
+  Copies of the other sources are kept under their own licenses (CC0, public domain, CC BY, CC BY-SA, Pexels
+  License, Pixabay Content License): clients show "<author> / <source> · <license>" with links to the author, the
+  photo page and the license wherever the image appears. The server's re-encoding (resizing) is a modification that
+  CC BY-SA allows under the same license. Forks that keep the feature must keep the credit.
 The project is licensed AGPL-3.0-only (DECISIONS D-04). Because users interact with the software over a
 network, AGPL-3.0 section 13 requires that users of a **modified** version are offered its source. The design
 supports this: `GET /meta` returns `source_code_url` (configurable with `SOURCE_CODE_URL`), and every client

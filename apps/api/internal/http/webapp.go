@@ -19,7 +19,7 @@ const webCSP = "default-src 'self'; script-src 'self'; style-src 'self'; img-src
 
 // webCSPWithUnsplash also lets the browser load internet photos, which Unsplash's API terms
 // require to be hotlinked from images.unsplash.com (docs/DECISIONS.md T-69). Used only when
-// the operator configured an Unsplash key.
+// the instance offers Unsplash; the other sources are served from this origin (T-74).
 const webCSPWithUnsplash = "default-src 'self'; script-src 'self'; style-src 'self'; " +
 	"img-src 'self' data: blob: https://images.unsplash.com; font-src 'self'; " +
 	"connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; " +

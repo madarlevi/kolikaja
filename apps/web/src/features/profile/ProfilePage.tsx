@@ -14,6 +14,7 @@ import { useLogout, useMe, useMeta } from "@/features/auth/queries";
 import { useLeaveDormitory, useMyDormitories } from "@/features/dormitories/queries";
 import { LOCALES, setLocale, type AppLocale } from "@/i18n";
 import { applyTheme, currentTheme, type Theme } from "@/lib/theme";
+import { PreferencesSection } from "./PreferencesSection";
 
 export function ProfilePage() {
   const { t, i18n } = useTranslation();
@@ -72,6 +73,8 @@ export function ProfilePage() {
           )}
         </QueryView>
       </Section>
+
+      <PreferencesSection memberships={mine.data?.data ?? []} />
 
       <Section title={t("settings.title")}>
         <Card className="flex flex-col gap-5">

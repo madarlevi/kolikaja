@@ -91,3 +91,16 @@ export function useCreateReport(dormitoryId: string) {
     mutationFn: (body: Schemas["CreateReportRequest"]) => unwrap(api.POST("/dormitories/{dormitoryId}/reports", { params: { path: { dormitoryId } }, body })),
   });
 }
+
+/** Pins a user photo, turns the cover off or hands it back to the community review (moderators). */
+export function useSetMealCover(dormitoryId: string, mealId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Schemas["SetMealCoverRequest"]) =>
+      unwrap(api.PUT("/dormitories/{dormitoryId}/meals/{mealId}/cover", { params: { path: { dormitoryId, mealId } }, body })),
+    onSuccess: (detail) => {
+      qc.setQueryData<MealDetail>(menuKeys.meal(dormitoryId, mealId), detail);
+      return Promise.all([qc.invalidateQueries({ queryKey: menuKeys.menus(dormitoryId) }), qc.invalidateQueries({ queryKey: photoKeys.meal(dormitoryId, mealId) })]);
+    },
+  });
+}

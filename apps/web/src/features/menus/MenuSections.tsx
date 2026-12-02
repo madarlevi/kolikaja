@@ -2,9 +2,11 @@
 // Copyright (C) 2026 madarlevi
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link } from "react-router";
 import type { Schemas } from "@/api/client";
 import { cn } from "@/lib/cn";
 import { groupByCategory, MealCard } from "./MealCard";
+import { usePeriodFilter } from "./preferences";
 
 type Menu = Schemas["Menu"];
 
@@ -14,15 +16,38 @@ export function sortMenus(menus: Menu[]): Menu[] {
   return [...menus].sort((a, b) => PERIOD_ORDER.indexOf(a.meal_period) - PERIOD_ORDER.indexOf(b.meal_period));
 }
 
+/** "N meals hidden – settings": shown where the member's preferences hid meal periods. */
+export function HiddenPeriodsLink({ count }: { count: number }) {
+  const { t } = useTranslation();
+  if (count === 0) return null;
+  return (
+    <p className="mb-3 text-xs text-muted">
+      <Link to="/profile#preferences" className="inline-flex min-h-11 items-center underline underline-offset-2 hover:text-fg">
+        {t("preferences.hiddenLink", { count })}
+      </Link>
+    </p>
+  );
+}
+
 /** The menus of one day: a meal-period switcher when there is more than one, then poster cards by category. */
 export function DayMenusView({ menus, dormitoryId, compact = false }: { menus: Menu[]; dormitoryId: string; compact?: boolean }) {
   const { t } = useTranslation();
-  const sorted = sortMenus(menus);
+  const filter = usePeriodFilter(dormitoryId);
+  const { visible, hiddenCount } = filter(menus);
+  const sorted = sortMenus(visible);
   const [selected, setSelected] = useState<string | null>(null);
   const current = sorted.find((m) => m.id === selected) ?? sorted[0];
-  if (!current) return null;
+  if (!current) {
+    return hiddenCount > 0 ? (
+      <div>
+        <p className="text-sm text-muted">{t("preferences.allHidden")}</p>
+        <HiddenPeriodsLink count={hiddenCount} />
+      </div>
+    ) : null;
+  }
   return (
     <div>
+      <HiddenPeriodsLink count={hiddenCount} />
       {sorted.length > 1 && (
         <div role="tablist" aria-label={t("menu.periods")} className="mb-4 inline-flex rounded-control bg-surface p-1">
           {sorted.map((m) => (

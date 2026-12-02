@@ -55,6 +55,9 @@ func TestAuthz_CreatePhotoUpload(t *testing.T) {
 	off := newTeam(t)
 	env.Exec(t, `UPDATE dormitories SET photos_enabled = false WHERE id = $1`, off.dorm)
 	_, offMeal := env.NewMenu(t, off.dorm, env.Today(), "lunch", "published")
+	noUploads := newTeam(t)
+	env.Exec(t, `UPDATE dormitories SET user_photo_uploads_enabled = false WHERE id = $1`, noUploads.dorm)
+	_, noUploadsMeal := env.NewMenu(t, noUploads.dorm, env.Today(), "lunch", "published")
 	_, future := env.NewMenu(t, f.dormA, env.Today().AddDate(0, 0, 40), "lunch", "published")
 
 	uploadCheck(t, "anonymous", nil, "", f.dormA, mealA, img, 401, "")
@@ -67,6 +70,7 @@ func TestAuthz_CreatePhotoUpload(t *testing.T) {
 	uploadCheck(t, "suspended member", &suspended, "", f.dormA, mealA, img, 403, "suspended")
 	uploadCheck(t, "blocked member", &blocked, "", f.dormA, mealA, img, 403, "photo_upload_blocked")
 	uploadCheck(t, "photos turned off", &off.member, "", off.dorm, offMeal, img, 403, "feature_disabled")
+	uploadCheck(t, "uploads turned off", &noUploads.member, "", noUploads.dorm, noUploadsMeal, img, 403, "feature_disabled")
 	uploadCheck(t, "meal not served yet", &uploader, "", f.dormA, future, img, 409, "rating_closed")
 	uploadCheck(t, "not an image", &uploader, "", f.dormA, mealA, []byte("GIF89a\x01\x00\x01\x00"), 415, "unsupported_media_type")
 	uploadCheck(t, "broken JPEG", &uploader, "", f.dormA, mealA, img[:100], 422, "image_rejected")

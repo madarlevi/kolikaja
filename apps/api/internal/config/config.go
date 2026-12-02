@@ -70,10 +70,39 @@ type Config struct {
 	UnsplashAppName string
 	// UnsplashRequestsPerHour is the instance-wide budget of Unsplash API requests.
 	UnsplashRequestsPerHour int
+	// StockPhotoSources are the internet photo sources the operator allows (STOCK_PHOTO_SOURCES,
+	// docs/DECISIONS.md T-74). Unsplash, Pexels and Pixabay are offered only when their key is set.
+	StockPhotoSources []string
+	// PexelsAPIKey and PixabayAPIKey enable those sources. Secrets: never logged.
+	PexelsAPIKey  string
+	PixabayAPIKey string
+	// SourceRequestsPerHour is the instance-wide API request budget of each internet photo source.
+	SourceRequestsPerHour map[string]int
 }
 
-// StockPhotosAvailable reports whether internet photos can be offered (an Unsplash key is set).
-func (c *Config) StockPhotosAvailable() bool { return c.UnsplashAccessKey != "" }
+// StockSourceNames are the internet photo sources in the contract's order (StockPhotoSource).
+var StockSourceNames = []string{"unsplash", "wikimedia", "openverse", "pexels", "pixabay"}
+
+// StockPhotosAvailable reports whether internet photos can be offered (at least one source).
+func (c *Config) StockPhotosAvailable() bool { return len(c.OfferedStockSources()) > 0 }
+
+// OfferedStockSources are the allowed sources that can work (keys set where a key is needed).
+func (c *Config) OfferedStockSources() []string {
+	var out []string
+	for _, s := range c.StockPhotoSources {
+		switch {
+		case s == "unsplash" && c.UnsplashAccessKey == "",
+			s == "pexels" && c.PexelsAPIKey == "",
+			s == "pixabay" && c.PixabayAPIKey == "":
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// apiKeyPattern accepts API keys of Pexels and Pixabay (URL-safe characters, no whitespace).
+var apiKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
 
 // appNamePattern restricts UNSPLASH_APP_NAME to characters that are safe in a query string.
 var appNamePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -155,6 +184,23 @@ func Load(getenv Getenv, readFile ReadFile) (*Config, error) {
 		l.fail("UNSPLASH_APP_NAME must be 1-64 characters of letters, digits, '-' and '_'")
 	}
 	c.UnsplashRequestsPerHour = l.intRange("UNSPLASH_REQUESTS_PER_HOUR", 40, 1, 5000)
+	c.StockPhotoSources = l.stockSources("STOCK_PHOTO_SOURCES")
+	c.PexelsAPIKey = l.value("PEXELS_API_KEY")
+	if k := c.PexelsAPIKey; k != "" && !apiKeyPattern.MatchString(k) {
+		l.fail("PEXELS_API_KEY does not look like a Pexels API key")
+	}
+	c.PixabayAPIKey = l.value("PIXABAY_API_KEY")
+	if k := c.PixabayAPIKey; k != "" && !apiKeyPattern.MatchString(k) {
+		l.fail("PIXABAY_API_KEY does not look like a Pixabay API key")
+	}
+	// Defaults stay below each service's published limits; Openverse allows few anonymous requests.
+	c.SourceRequestsPerHour = map[string]int{
+		"unsplash":  c.UnsplashRequestsPerHour,
+		"wikimedia": l.intRange("WIKIMEDIA_REQUESTS_PER_HOUR", 200, 1, 5000),
+		"openverse": l.intRange("OPENVERSE_REQUESTS_PER_HOUR", 4, 1, 5000),
+		"pexels":    l.intRange("PEXELS_REQUESTS_PER_HOUR", 150, 1, 5000),
+		"pixabay":   l.intRange("PIXABAY_REQUESTS_PER_HOUR", 100, 1, 5000),
+	}
 	// Browsers drop Secure cookies on plain-HTTP origins (LAN test servers); default to Secure
 	// exactly when the public address is HTTPS. AUTH_COOKIE_SECURE overrides it.
 	// The scheme is compared case-insensitively, like url.Parse in the validation below.
@@ -234,6 +280,7 @@ func (c *Config) LogValue() slog.Value {
 		slog.String("data_dir", c.DataDir),
 		slog.Bool("migrate_on_start", c.MigrateOnStart),
 		slog.Bool("stock_photos", c.StockPhotosAvailable()),
+		slog.String("stock_photo_sources", strings.Join(c.OfferedStockSources(), ",")),
 	)
 }
 
@@ -328,6 +375,38 @@ func (l *loader) databaseURL() string {
 		RawQuery: url.Values{"sslmode": {l.str("DB_SSLMODE", "prefer")}}.Encode(),
 	}
 	return u.String()
+}
+
+// stockSources parses a comma-separated list of internet photo sources: unset or empty means
+// every source, "none" no source.
+func (l *loader) stockSources(name string) []string {
+	raw := strings.ToLower(strings.TrimSpace(l.getenv(name)))
+	if raw == "" {
+		return append([]string(nil), StockSourceNames...)
+	}
+	var out []string
+	if raw == "none" {
+		return out
+	}
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		known := false
+		for _, s := range StockSourceNames {
+			known = known || s == part
+		}
+		if !known {
+			l.fail("%s: unknown source %q (allowed: %s, or none)", name, part, strings.Join(StockSourceNames, ", "))
+			continue
+		}
+		dup := false
+		for _, s := range out {
+			dup = dup || s == part
+		}
+		if !dup {
+			out = append(out, part)
+		}
+	}
+	return out
 }
 
 func (l *loader) intRange(name string, def, minV, maxV int) int {

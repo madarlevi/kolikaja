@@ -9,6 +9,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/madarlevi/kolikaja/apps/api/internal/apikeys"
 	"github.com/madarlevi/kolikaja/apps/api/internal/auth"
+	"github.com/madarlevi/kolikaja/apps/api/internal/comments"
 	"github.com/madarlevi/kolikaja/apps/api/internal/config"
 	"github.com/madarlevi/kolikaja/apps/api/internal/dormitories"
 	"github.com/madarlevi/kolikaja/apps/api/internal/http/middleware"
@@ -74,11 +76,12 @@ func NewRouter(d Deps) (http.Handler, error) {
 		webCfg.PreviousCSRFKey = auth.DeriveCSRFKey(cfg.JWTSecretPrevious)
 	}
 	authH := auth.NewHandler(authSvc, limiter, d.Logger, webCfg)
-	dormH := dormitories.NewHandler(dormitories.NewService(d.Pool, cfg.DormitoryCreation, d.Now), d.Logger)
 	stock := d.StockPhotos
 	if stock == nil {
-		stock = stockphotos.New(d.Pool, stockphotos.Options{Now: d.Now, Logger: d.Logger})
+		stock = stockphotos.New(d.Pool, stockphotos.Options{Sources: []string{}, Now: d.Now, Logger: d.Logger})
 	}
+	dormH := dormitories.NewHandler(dormitories.NewService(d.Pool, cfg.DormitoryCreation, d.Now).WithStockSources(stock.Sources()), d.Logger)
+	commentH := comments.NewHandler(comments.NewService(d.Pool, d.Now), d.Logger)
 	menuH := menus.NewHandler(menus.NewService(d.Pool, d.Now).WithStockPhotos(stock), d.Logger)
 	stockH := stockphotos.NewHandler(stock, d.Logger)
 	// User photos live in DATA_DIR/photos (docs/DECISIONS.md T-71). Without a usable directory the
@@ -107,7 +110,8 @@ func NewRouter(d Deps) (http.Handler, error) {
 	r.Use(middleware.Timeout(requestTimeout))
 	r.Use(middleware.SecurityHeaders(cfg.PublicHTTPS))
 
-	web := newWebApp(cfg.WebDir, stock.Available())
+	// Only Unsplash photos are hotlinked; every other source is served from this origin.
+	web := newWebApp(cfg.WebDir, slices.Contains(stock.Sources(), stockphotos.SourceUnsplash))
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		if web != nil && !strings.HasPrefix(r.URL.Path, "/api/") && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 			web.ServeHTTP(w, r)
@@ -133,7 +137,7 @@ func NewRouter(d Deps) (http.Handler, error) {
 	}
 
 	r.Route("/api/v1", func(r chi.Router) {
-		r.With(rl(readRule())).Get("/meta", meta(cfg, d.ServerVersion, stock.Available(), authSvc.SetupRequired, d.Logger))
+		r.With(rl(readRule())).Get("/meta", meta(cfg, d.ServerVersion, stock.Sources(), authSvc.SetupRequired, d.Logger))
 
 		// Setup and registration share one per-IP bucket (contract x-rate-limit: register).
 		register := byIP("register", 5, time.Hour)
@@ -169,6 +173,8 @@ func NewRouter(d Deps) (http.Handler, error) {
 					r.Get("/dormitories/{dormitoryId}/reports", modH.ListReports)
 					r.Get("/dormitories/{dormitoryId}/reports/{reportId}", modH.GetReport)
 					r.Get("/dormitories/{dormitoryId}/sanctions", modH.ListSanctions)
+					r.Get("/me/dormitories/{dormitoryId}/preferences", dormH.GetPreferences)
+					r.Get("/dormitories/{dormitoryId}/meals/{mealId}/comments", commentH.List)
 				})
 				r.Group(func(r chi.Router) {
 					r.Use(rl(writeRule()))
@@ -196,14 +202,23 @@ func NewRouter(d Deps) (http.Handler, error) {
 					r.Post("/dormitories/{dormitoryId}/reports/{reportId}/escalate", modH.EscalateReport)
 					r.Post("/dormitories/{dormitoryId}/sanctions", modH.CreateSanction)
 					r.Post("/dormitories/{dormitoryId}/sanctions/{sanctionId}/revoke", modH.RevokeSanction)
+					r.Put("/me/dormitories/{dormitoryId}/preferences", dormH.UpdatePreferences)
+					r.Put("/dormitories/{dormitoryId}/meals/{mealId}/cover", menuH.SetCover)
+					r.Post("/dormitories/{dormitoryId}/meals/{mealId}/comments", commentH.Create)
+					r.Patch("/dormitories/{dormitoryId}/comments/{commentId}", commentH.Update)
+					r.Delete("/dormitories/{dormitoryId}/comments/{commentId}", commentH.Delete)
 				})
 				// Photo uploads: 30 per hour per user; images: 600 per minute (docs/ARCHITECTURE.md §11).
 				r.With(rl(middleware.Rule{Bucket: "upload", Limit: 30, Window: time.Hour, KeyFunc: middleware.ByUserOrIP})).
 					Post("/dormitories/{dormitoryId}/meals/{mealId}/photos", photoH.Upload)
-				r.With(rl(middleware.Rule{Bucket: "image", Limit: 600, Window: time.Minute, KeyFunc: middleware.ByUserOrIP})).
-					Get("/dormitories/{dormitoryId}/photos/{photoId}/images/{variant}", photoH.Image)
+				r.Group(func(r chi.Router) {
+					r.Use(rl(middleware.Rule{Bucket: "image", Limit: 600, Window: time.Minute, KeyFunc: middleware.ByUserOrIP}))
+					r.Get("/dormitories/{dormitoryId}/photos/{photoId}/images/{variant}", photoH.Image)
+					r.Get("/dormitories/{dormitoryId}/stock-images/{imageId}/{variant}", stockH.Image)
+					r.Get("/dormitories/{dormitoryId}/stock-photos/preview", stockH.Preview)
+				})
 				// Internet photos (moderators): 20 per hour per user; both operations also count
-				// against the instance's Unsplash budget, of which moderators get at most half.
+				// against the instance's budget of the source, of which moderators get at most half.
 				r.Group(func(r chi.Router) {
 					r.Use(rl(middleware.Rule{Bucket: "stock-photos", Limit: 20, Window: time.Hour, KeyFunc: middleware.ByUserOrIP}))
 					r.Get("/dormitories/{dormitoryId}/stock-photos/search", stockH.Search)
@@ -261,9 +276,11 @@ type InstanceMeta struct {
 	SourceCodeURL     string `json:"source_code_url"`
 	DormitoryCreation string `json:"dormitory_creation"`
 	SetupRequired     bool   `json:"setup_required"`
-	// StockPhotosAvailable: the operator configured an Unsplash key (docs/DECISIONS.md T-69).
-	StockPhotosAvailable bool `json:"stock_photos_available"`
-	Limits               struct {
+	// StockPhotosAvailable: the instance offers at least one internet photo source
+	// (docs/DECISIONS.md T-69, T-74); StockPhotoSourcesAvailable lists them.
+	StockPhotosAvailable       bool     `json:"stock_photos_available"`
+	StockPhotoSourcesAvailable []string `json:"stock_photo_sources_available"`
+	Limits                     struct {
 		PhotoMaxBytes     int64    `json:"photo_max_bytes"`
 		PhotoContentTypes []string `json:"photo_content_types"`
 		PasswordMinLength int      `json:"password_min_length"`
@@ -284,7 +301,7 @@ func optional(s string) *string {
 	return &s
 }
 
-func meta(cfg config.Config, version string, stockPhotos bool, setupRequired func(context.Context) (bool, error), logger *slog.Logger) http.HandlerFunc {
+func meta(cfg config.Config, version string, stockSources []string, setupRequired func(context.Context) (bool, error), logger *slog.Logger) http.HandlerFunc {
 	var m InstanceMeta
 	m.Name = cfg.InstanceName
 	m.APIVersion = "v1"
@@ -292,7 +309,8 @@ func meta(cfg config.Config, version string, stockPhotos bool, setupRequired fun
 	m.License = "AGPL-3.0-only"
 	m.SourceCodeURL = cfg.SourceCodeURL
 	m.DormitoryCreation = cfg.DormitoryCreation
-	m.StockPhotosAvailable = stockPhotos
+	m.StockPhotosAvailable = len(stockSources) > 0
+	m.StockPhotoSourcesAvailable = stockSources
 	m.Limits.PhotoMaxBytes = cfg.PhotoMaxBytes
 	m.Limits.PhotoContentTypes = []string{"image/jpeg", "image/png", "image/webp"}
 	m.Limits.PasswordMinLength = auth.PasswordMinLength

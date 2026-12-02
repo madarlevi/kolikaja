@@ -13,11 +13,14 @@ import { QueryView, Skeleton, useErrorMessage } from "@/components/ui/states";
 import { formatDateTime, formatDay, formatNumber } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { StatsLine } from "./MealCard";
-import { MealImage, StockAttribution, usableStockPhoto, type MealImageStatus } from "./MealImage";
+import { MealImage, shownStockPhoto, StockAttribution, type MealImageStatus } from "./MealImage";
 import { useMeal, useRateMeal, useRecommendMeal, type MealDetail, type RatingValue, type Recommendation } from "./queries";
 import { RATING_VALUES, RatingControl } from "./RatingControl";
 import { CoverPanel, PhotoGallery, useCanUpload } from "@/features/photos/PhotoSection";
 import { UploadPhoto } from "@/features/photos/UploadPhoto";
+import { CoverPickerButton } from "@/features/photos/CoverPickerDialog";
+import { CommentSection } from "@/features/comments/CommentSection";
+import { atLeast } from "@/features/dormitories/queries";
 
 export function MealPage() {
   const { t } = useTranslation();
@@ -83,7 +86,9 @@ function MealDetailView({ meal, dormitoryId }: { meal: MealDetail; dormitoryId: 
   const [now] = useState(() => Date.now());
   const closed = meal.rating_closes_at !== null && new Date(meal.rating_closes_at).getTime() <= now;
   const closedReason = closed ? t("rating.closed") : t("rating.notYet");
-  const stockPhoto = usableStockPhoto(meal.stock_photo);
+  const stockPhoto = shownStockPhoto(meal);
+  const { membership } = useDormitoryContext();
+  const moderator = atLeast(membership.role, "moderator");
   const [imageStatus, setImageStatus] = useState<MealImageStatus>("loading");
   const canUpload = useCanUpload(dormitoryId, meal);
 
@@ -94,8 +99,15 @@ function MealDetailView({ meal, dormitoryId }: { meal: MealDetail; dormitoryId: 
           <div className="relative aspect-[3/4] w-full overflow-hidden rounded-card bg-raised">
             <MealImage meal={meal} variant="detail" onStatus={setImageStatus} />
           </div>
-          {meal.cover_photo === null && stockPhoto !== null && imageStatus === "loaded" && <StockAttribution photo={stockPhoto} />}
+          {stockPhoto !== null && imageStatus === "loaded" && <StockAttribution photo={stockPhoto} />}
           <CoverPanel dormitoryId={dormitoryId} meal={meal} />
+          {moderator && (
+            <div className="mt-3 flex flex-col items-start gap-2">
+              <CoverPickerButton dormitoryId={dormitoryId} meal={meal} />
+              {meal.cover_mode === "photo" && <Badge tone="accent">{t("cover.pinnedHint")}</Badge>}
+              {meal.cover_mode === "none" && <p className="text-xs text-muted">{t("cover.modeNone")}</p>}
+            </div>
+          )}
         </div>
   
         <div className="flex flex-col gap-5">
@@ -167,6 +179,7 @@ function MealDetailView({ meal, dormitoryId }: { meal: MealDetail; dormitoryId: 
           </Card>
         </div>
       </div>
+      <CommentSection dormitoryId={dormitoryId} mealId={meal.id} />
       <PhotoGallery dormitoryId={dormitoryId} meal={meal} upload={canUpload ? <UploadPhoto dormitoryId={dormitoryId} mealId={meal.id} /> : null} />
     </div>
   );

@@ -88,10 +88,15 @@ func run() error {
 	}
 	defer pool.Close()
 
-	// Internet photos for dishes without a user photo (docs/DECISIONS.md T-69): off without a key.
+	// Internet photos for dishes without a user photo (docs/DECISIONS.md T-69, T-74): the sources
+	// the operator allows; those that need a key only with one. The User-Agent names the software
+	// and its source code, never the operator.
 	stock := stockphotos.New(pool, stockphotos.Options{
 		AccessKey: cfg.UnsplashAccessKey, AppName: cfg.UnsplashAppName, RequestsPerHour: cfg.UnsplashRequestsPerHour,
-		Now: time.Now, Logger: logger,
+		Sources: cfg.OfferedStockSources(), PexelsKey: cfg.PexelsAPIKey, PixabayKey: cfg.PixabayAPIKey,
+		Budgets: cfg.SourceRequestsPerHour, DataDir: cfg.DataDir,
+		UserAgent: "KoliKaja/" + version + " (+" + cfg.SourceCodeURL + ")",
+		Now:       time.Now, Logger: logger,
 	})
 	// The worker stops before the pool closes (deferred functions run in reverse order).
 	var workers sync.WaitGroup
@@ -99,6 +104,7 @@ func run() error {
 	defer func() {
 		stopWorkers()
 		workers.Wait()
+		_ = stock.Close()
 	}()
 	if stock.Available() {
 		workers.Add(1)

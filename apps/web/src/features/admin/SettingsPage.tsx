@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (C) 2026 madarlevi
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router";
@@ -16,6 +17,13 @@ import { useAdminContext } from "./AdminLayout";
 import { useDeleteDormitory, useUpdateDormitory } from "./queries";
 
 type Dormitory = Schemas["Dormitory"];
+type Source = Schemas["StockPhotoSource"];
+
+/** Rows of the source list: enabled sources in priority order, then the offered but disabled ones. */
+function sourceRows(enabled: Source[], available: Source[]): Array<{ source: Source; on: boolean }> {
+  const on = enabled.filter((s) => available.includes(s));
+  return [...on.map((source) => ({ source, on: true })), ...available.filter((s) => !on.includes(s)).map((source) => ({ source, on: false }))];
+}
 
 export default function SettingsPage() {
   const { t } = useTranslation();
@@ -49,7 +57,8 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
   const update = useUpdateDormitory(d.id);
   const snackbar = useSnackbar();
   const message = useErrorMessage();
-  const stockAvailable = useMeta().data?.stock_photos_available === true;
+  const availableSources = useMeta().data?.stock_photo_sources_available ?? [];
+  const initialSources = d.settings.stock_photo_sources.filter((s) => availableSources.includes(s));
   const fieldError = useFieldErrors(update.error);
   const [form, setForm] = useState({
     name: d.name,
@@ -62,7 +71,9 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
     timezone: d.timezone,
     comments_enabled: d.settings.comments_enabled,
     photos_enabled: d.settings.photos_enabled,
+    user_photo_uploads_enabled: d.settings.user_photo_uploads_enabled,
     stock_photos_enabled: d.settings.stock_photos_enabled,
+    sources: sourceRows(initialSources, availableSources),
     rating_window_days: d.settings.rating_window_days === null ? "" : String(d.settings.rating_window_days),
   });
 
@@ -83,6 +94,9 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
     const settings: Schemas["DormitorySettingsInput"] = {};
     if (form.comments_enabled !== d.settings.comments_enabled) settings.comments_enabled = form.comments_enabled;
     if (form.photos_enabled !== d.settings.photos_enabled) settings.photos_enabled = form.photos_enabled;
+    if (form.user_photo_uploads_enabled !== d.settings.user_photo_uploads_enabled) settings.user_photo_uploads_enabled = form.user_photo_uploads_enabled;
+    const chosenSources = form.sources.filter((r) => r.on).map((r) => r.source);
+    if (availableSources.length > 0 && chosenSources.join() !== initialSources.join()) settings.stock_photo_sources = chosenSources;
     if (form.stock_photos_enabled !== d.settings.stock_photos_enabled) settings.stock_photos_enabled = form.stock_photos_enabled;
     if (windowDays !== d.settings.rating_window_days) settings.rating_window_days = windowDays;
     if (Object.keys(settings).length > 0) body.settings = settings;
@@ -93,7 +107,7 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
     update.mutate(body, { onSuccess: () => snackbar(t("admin.saved")) });
   };
 
-  const fields = ["name", "slug", "description", "city", "address", "visibility", "join_policy", "timezone", "settings.rating_window_days"];
+  const fields = ["settings.stock_photo_sources", "name", "slug", "description", "city", "address", "visibility", "join_policy", "timezone", "settings.rating_window_days"];
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-8">
@@ -169,27 +183,41 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
             error={fieldError("settings.rating_window_days")}
             onChange={(e) => setForm({ ...form, rating_window_days: e.target.value })}
           />
+          <p className="text-sm text-muted">{t("admin.settings.customRatingsNote")}</p>
+        </Card>
+      </Section>
+
+      <Section title={t("admin.settings.photosSection")}>
+        <Card className="flex flex-col gap-4">
           <CheckboxField
             label={t("admin.settings.comments")}
-            hint={t("admin.settings.futureHint")}
+            hint={t("admin.settings.commentsHint")}
             checked={form.comments_enabled}
             onChange={(e) => setForm({ ...form, comments_enabled: e.target.checked })}
           />
           <CheckboxField
             label={t("admin.settings.photos")}
-            hint={t("admin.settings.futureHint")}
+            hint={t("admin.settings.photosHint")}
             checked={form.photos_enabled}
             onChange={(e) => setForm({ ...form, photos_enabled: e.target.checked })}
           />
-          {stockAvailable && (
-            <CheckboxField
-              label={t("stockPhoto.setting.label")}
-              hint={t("stockPhoto.setting.hint")}
-              checked={form.stock_photos_enabled}
-              onChange={(e) => setForm({ ...form, stock_photos_enabled: e.target.checked })}
-            />
+          <CheckboxField
+            label={t("admin.settings.userUploads")}
+            hint={t("admin.settings.userUploadsHint")}
+            checked={form.user_photo_uploads_enabled}
+            onChange={(e) => setForm({ ...form, user_photo_uploads_enabled: e.target.checked })}
+          />
+          {availableSources.length > 0 && (
+            <>
+              <CheckboxField
+                label={t("stockPhoto.setting.label")}
+                hint={t("stockPhoto.setting.hint")}
+                checked={form.stock_photos_enabled}
+                onChange={(e) => setForm({ ...form, stock_photos_enabled: e.target.checked })}
+              />
+              <SourceList rows={form.sources} onChange={(sources) => setForm({ ...form, sources })} />
+            </>
           )}
-          <p className="text-sm text-muted">{t("admin.settings.customRatingsNote")}</p>
         </Card>
       </Section>
 
@@ -204,6 +232,48 @@ function SettingsForm({ dormitory: d }: { dormitory: Dormitory }) {
         </Button>
       </div>
     </form>
+  );
+}
+
+function SourceList({ rows, onChange }: { rows: Array<{ source: Source; on: boolean }>; onChange: (rows: Array<{ source: Source; on: boolean }>) => void }) {
+  const { t } = useTranslation();
+  const move = (index: number, by: -1 | 1) => {
+    const next = [...rows];
+    const [row] = next.splice(index, 1);
+    if (row) next.splice(index + by, 0, row);
+    onChange(next);
+  };
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-medium">{t("stockPhoto.setting.sources")}</legend>
+      <p className="text-xs text-muted">{t("stockPhoto.setting.sourcesHint")}</p>
+      <ol className="flex flex-col gap-1">
+        {rows.map((row, i) => {
+          const name = t(`stockPhoto.source.${row.source}`);
+          return (
+            <li key={row.source} className="flex items-center gap-2 rounded-control bg-raised px-3">
+              <input
+                id={`source-${row.source}`}
+                type="checkbox"
+                className="size-5 shrink-0 accent-[var(--kk-accent)]"
+                checked={row.on}
+                aria-label={t("stockPhoto.setting.enableSource", { name })}
+                onChange={(e) => onChange(rows.map((r) => (r.source === row.source ? { ...r, on: e.target.checked } : r)))}
+              />
+              <span className="flex-1 text-sm font-medium" aria-hidden="true">
+                {name}
+              </span>
+              <Button variant="ghost" className="px-2" aria-label={t("stockPhoto.setting.moveUp", { name })} disabled={i === 0} onClick={() => move(i, -1)}>
+                <ArrowUp size={18} aria-hidden="true" />
+              </Button>
+              <Button variant="ghost" className="px-2" aria-label={t("stockPhoto.setting.moveDown", { name })} disabled={i === rows.length - 1} onClick={() => move(i, 1)}>
+                <ArrowDown size={18} aria-hidden="true" />
+              </Button>
+            </li>
+          );
+        })}
+      </ol>
+    </fieldset>
   );
 }
 

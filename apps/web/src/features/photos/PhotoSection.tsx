@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/controls";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { useMe } from "@/features/auth/queries";
 import { useDormitory } from "@/features/dormitories/queries";
-import { usableStockPhoto } from "@/features/menus/MealImage";
+import { shownStockPhoto } from "@/features/menus/MealImage";
 import type { MealDetail } from "@/features/menus/queries";
 import { PhotoVote, ReviewChip } from "./PhotoVote";
 import { ReportButton } from "./ReportDialog";
@@ -21,7 +21,7 @@ export function CoverPanel({ dormitoryId, meal }: { dormitoryId: string; meal: M
   const me = useMe();
   const photos = useMealPhotos(dormitoryId, meal.id);
   const cover = meal.cover_photo;
-  const stock = cover === null ? usableStockPhoto(meal.stock_photo) : null;
+  const stock = shownStockPhoto(meal);
   if (!cover && !stock) return null;
 
   if (stock) {

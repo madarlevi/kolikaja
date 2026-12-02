@@ -223,10 +223,11 @@ export function useRevokeApiKey(dormitoryId: string) {
 
 // ---- Internet (stock) photos ----
 
-export function useStockPhotoSearch(dormitoryId: string, q: string) {
+export function useStockPhotoSearch(dormitoryId: string, q: string, source?: Schemas["StockPhotoSource"]) {
   return useQuery({
-    queryKey: ["dormitories", dormitoryId, "stock-photos", "search", q] as const,
-    queryFn: () => unwrap(api.GET("/dormitories/{dormitoryId}/stock-photos/search", { params: { path: { dormitoryId }, query: { q } } })),
+    queryKey: ["dormitories", dormitoryId, "stock-photos", "search", source ?? "", q] as const,
+    queryFn: () =>
+      unwrap(api.GET("/dormitories/{dormitoryId}/stock-photos/search", { params: { path: { dormitoryId }, query: { q, ...(source ? { source } : {}) } } })),
     enabled: q.trim() !== "",
     retry: false,
     staleTime: 5 * 60_000,

@@ -2,8 +2,8 @@
 // Copyright (C) 2026 madarlevi
 //
 // Image area of a meal (cards and detail page). Order: the community's own photo (`cover_photo`),
-// then the Unsplash internet photo (`stock_photo`, hotlinked as Unsplash's API terms require), then
-// the placeholder. An image is shown only after it has loaded; on error the placeholder appears.
+// then the internet photo (`stock_photo`: Unsplash hotlinked as its API terms require, other sources
+// served same-origin by the API), then the placeholder. `cover_mode: none` shows the placeholder only. An image is shown only after it has loaded; on error the placeholder appears.
 // A corner badge always tells whether the photo is a user photo or an internet photo.
 import { Camera, Globe, UtensilsCrossed } from "lucide-react";
 import { useState } from "react";
@@ -15,15 +15,30 @@ export type MealImageSource = {
   name: string;
   cover_photo: Schemas["PhotoRef"] | null;
   stock_photo: Schemas["StockPhoto"] | null;
+  cover_mode?: Schemas["MealCoverMode"];
 };
 export type MealImageStatus = "none" | "loading" | "loaded" | "error";
 
-const IMAGE_PREFIX = "https://images.unsplash.com/";
-const PAGE_PREFIX = "https://unsplash.com/";
+const UNSPLASH_IMAGES = "https://images.unsplash.com/";
+const SAME_ORIGIN_IMAGES = "/api/v1/dormitories/";
 
-/** Defence in depth: only Unsplash image hosts are rendered; anything else counts as no stock photo. */
+function allowedImage(url: string): boolean {
+  return url.startsWith(UNSPLASH_IMAGES) || url.startsWith(SAME_ORIGIN_IMAGES);
+}
+
+/** Defence in depth: only Unsplash image hosts and same-origin API paths are rendered; anything else counts as no stock photo. */
 export function usableStockPhoto(photo: Schemas["StockPhoto"] | null): Schemas["StockPhoto"] | null {
-  return photo && photo.image_url.startsWith(IMAGE_PREFIX) && photo.thumb_url.startsWith(IMAGE_PREFIX) ? photo : null;
+  return photo && allowedImage(photo.image_url) && allowedImage(photo.thumb_url) ? photo : null;
+}
+
+/** The internet photo a meal shows: none when a user photo exists or a moderator turned the cover off. */
+export function shownStockPhoto(meal: MealImageSource): Schemas["StockPhoto"] | null {
+  return meal.cover_photo === null && meal.cover_mode !== "none" ? usableStockPhoto(meal.stock_photo) : null;
+}
+
+/** Links are only rendered for https addresses (the contract guarantees it; this guards against anything else). */
+function safeHref(url: string | null): string | null {
+  return url !== null && url.startsWith("https://") ? url : null;
 }
 
 const HEX_COLOR = /^#[0-9a-f]{3,8}$/i;
@@ -94,8 +109,9 @@ function Picture({ image, name, variant, onStatus }: { image: Loaded; name: stri
 export function MealImage({ meal, variant, onStatus }: { meal: MealImageSource; variant: "card" | "detail"; onStatus?: (s: MealImageStatus) => void }) {
   const { t } = useTranslation();
   const { cover_photo: photo } = meal;
-  const stock = usableStockPhoto(meal.stock_photo);
+  const stock = shownStockPhoto(meal);
   let image: Loaded | null = null;
+  if (meal.cover_mode === "none") return <Placeholder variant={variant} />;
   if (photo) {
     // A user photo always wins over the internet photo (T-71); PhotoRef carries the three variants.
     image = {
@@ -114,7 +130,7 @@ export function MealImage({ meal, variant, onStatus }: { meal: MealImageSource; 
       height: stock.height,
       color: stock.color,
       kind: "stock",
-      title: t("stockPhoto.byline", { author: stock.author_name }),
+      title: t("stockPhoto.byline", { author: stock.author_name, source: t(`stockPhoto.source.${stock.source}`) }),
     };
   }
   if (!image) return <Placeholder variant={variant} />;
@@ -123,29 +139,43 @@ export function MealImage({ meal, variant, onStatus }: { meal: MealImageSource; 
   );
 }
 
-/** Visible credit "Photo: <author> / Unsplash" with links, as Unsplash's API terms require. */
+/** Visible credit "Photo: <author> / <Source> · <licence>" with links (author, photo page, licence). */
 export function StockAttribution({ photo, compact = false }: { photo: Schemas["StockPhoto"]; compact?: boolean }) {
   const { t } = useTranslation();
   const link = "underline underline-offset-2 hover:text-fg";
-  const authorOk = photo.author_url.startsWith(PAGE_PREFIX);
-  const pageOk = photo.photo_url.startsWith(PAGE_PREFIX);
+  const authorHref = safeHref(photo.author_url);
+  const pageHref = safeHref(photo.photo_url);
+  const licenseHref = safeHref(photo.license_url);
+  const source = t(`stockPhoto.source.${photo.source}`);
+  const shrink = cn(compact && "shrink-0");
+  const external = { target: "_blank", rel: "noopener noreferrer" } as const;
   return (
-    <p className={cn("text-xs text-muted", compact ? "flex min-w-0 gap-1" : "mt-2 flex flex-wrap gap-1")}>
-      <span className={cn(compact && "shrink-0")}>{t("stockPhoto.photoBy")}</span>
-      {authorOk ? (
-        <a href={photo.author_url} target="_blank" rel="noopener noreferrer" className={cn(link, compact && "min-w-0 truncate")} title={photo.author_name}>
+    <p className={cn("text-xs text-muted", compact ? "flex min-w-0 gap-1" : "mt-2 flex flex-wrap gap-1")} data-testid="stock-credit">
+      <span className={shrink}>{t("stockPhoto.photoBy")}</span>{" "}
+      {authorHref ? (
+        <a href={authorHref} {...external} className={cn(link, compact && "min-w-0 truncate")} title={photo.author_name}>
           {photo.author_name}
         </a>
       ) : (
         <span className={cn(compact && "min-w-0 truncate")}>{photo.author_name}</span>
-      )}
-      <span className={cn(compact && "shrink-0")}>/</span>
-      {pageOk ? (
-        <a href={photo.photo_url} target="_blank" rel="noopener noreferrer" className={cn(link, compact && "shrink-0")}>
-          Unsplash
+      )}{" "}
+      <span className={shrink}>/</span>{" "}
+      {pageHref ? (
+        <a href={pageHref} {...external} className={cn(link, shrink)}>
+          {source}
         </a>
       ) : (
-        <span className={cn(compact && "shrink-0")}>Unsplash</span>
+        <span className={shrink}>{source}</span>
+      )}{" "}
+      <span className={shrink}>·</span>{" "}
+      {licenseHref ? (
+        <a href={licenseHref} {...external} className={cn(link, compact && "min-w-0 truncate")} title={photo.license_name}>
+          {photo.license_name}
+        </a>
+      ) : (
+        <span className={cn(compact && "min-w-0 truncate")} title={photo.license_name}>
+          {photo.license_name}
+        </span>
       )}
     </p>
   );
