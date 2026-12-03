@@ -14,7 +14,7 @@
 # cross-compile (the web output is platform-independent, Go uses GOOS/GOARCH); the final stage
 # only copies files, so no emulation is needed (docs/DECISIONS.md T-64).
 
-FROM --platform=$BUILDPLATFORM node:24-alpine AS web
+FROM --platform=$BUILDPLATFORM node:25-alpine AS web
 # Same layout as the repository: the build copies ../../LICENSE to dist/LICENSE.txt.
 WORKDIR /src/apps/web
 COPY apps/web/package.json apps/web/package-lock.json ./
