@@ -489,6 +489,8 @@ jobs:
           prepare: pkg install -y bash curl jq
           run: |
             set -eu
+            # Every command is traced (no secrets: the token lines turn the trace off).
+            set -x
             # The checksum check of the README works with the tools of the base system.
             (cd dist && sha256sum -c kolikaja-v0.0.0-ci-freebsd-amd64.tar.gz.sha256)
             mkdir -p /root/kolikaja-dist
@@ -544,13 +546,19 @@ jobs:
             } >> /usr/local/etc/kolikaja/kolikaja.env
 
             # A reboot: every jail of jail_list starts again (rc.d/jail with /etc/jail.conf.d).
+            set +x
             token="$(cat /root/smoke-token)"
-            service jail stop kolikaja
-            service jail stop kolikaja-db
-            service jail start
+            set -x
+            # Output to a file: started daemons must not keep the SSH session of this step open.
+            jails() { service jail "$@" </dev/null >/root/jail.out 2>&1 || { cat /root/jail.out; return 1; }; }
+            jails stop kolikaja
+            jails stop kolikaja-db
+            jails start
             curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:8080/readyz >/dev/null
             # A token issued before the restart is still valid: same key, same database.
+            set +x
             test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://localhost:8080/api/v1/me)" = 200
+            set -x
             curl -fsS http://localhost:8080/api/v1/meta | jq -e '.setup_required == false and .name == "Jail Teszt Kollégium" and .source_code_url == "https://example.org/kolikaja-src"' >/dev/null
 
             # Update (the same archive again), restart, and the smoke test once more.

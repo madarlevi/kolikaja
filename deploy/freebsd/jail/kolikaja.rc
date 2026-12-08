@@ -34,7 +34,8 @@ kolikaja_account=kolikaja
 pidfile=/var/run/kolikaja.pid
 procname=/usr/sbin/daemon
 command=/usr/sbin/daemon
-command_args="-r -R 5 -H -P ${pidfile} -o ${kolikaja_log} -u ${kolikaja_account} /usr/local/libexec/kolikaja-run /app/api"
+# -f: daemon(8) itself lets go of the terminal of whoever started the service.
+command_args="-f -r -R 5 -H -P ${pidfile} -o ${kolikaja_log} -u ${kolikaja_account} /usr/local/libexec/kolikaja-run /app/api"
 start_precmd=kolikaja_prestart
 extra_commands=healthcheck
 healthcheck_cmd=kolikaja_healthcheck

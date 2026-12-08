@@ -78,6 +78,18 @@ need_root() {
 
 running() { jls -j "$1" jid >/dev/null 2>&1; }
 
+# Runs a command that may start daemons (jails, services) with its input from /dev/null and its
+# output in a file, so that no daemon keeps the caller's terminal or pipe open (an SSH session
+# running this script would never end); the output is shown only when the command fails.
+detached() {
+  out="$(mktemp -t kolikaja-jail)"
+  st=0
+  "$@" </dev/null >"$out" 2>&1 || st=$?
+  [ "$st" = 0 ] || cat "$out" >&2
+  rm -f "$out"
+  return "$st"
+}
+
 # Runs a command in the database jail with a clean environment and the shared socket directory.
 db_exec() { jexec -l -d / "$db_jail" env PGHOST=/var/run/postgresql "$@"; }
 
@@ -228,7 +240,7 @@ EOF
   fi
   sysrc -f "$db_root/etc/rc.conf" postgresql_enable=YES >/dev/null
   if ! jexec -l -d / "$db_jail" service postgresql status >/dev/null 2>&1; then
-    jexec -l -d / "$db_jail" service postgresql start >/dev/null
+    detached jexec -l -d / "$db_jail" service postgresql start
   fi
   i=0
   until db_exec pg_isready -q -U kolikaja -d postgres; do
@@ -354,7 +366,7 @@ enable_jails() {
   fi
 }
 
-start_jail() { running "$1" || service jail start "$1" >/dev/null; }
+start_jail() { running "$1" || detached service jail start "$1"; }
 
 wait_healthy() {
   i=0
@@ -392,9 +404,9 @@ cmd_install() {
   start_jail "$app_jail"
   # A running app restarts, so that a newer archive's programs are in use.
   if jexec -l -d / "$app_jail" service kolikaja status >/dev/null 2>&1; then
-    jexec -l -d / "$app_jail" service kolikaja restart >/dev/null
+    detached jexec -l -d / "$app_jail" service kolikaja restart
   else
-    jexec -l -d / "$app_jail" service kolikaja start >/dev/null
+    detached jexec -l -d / "$app_jail" service kolikaja start
   fi
   wait_healthy
   say "KoliKaja $(cat "$dist/VERSION") is running on port 8080. Open it in a browser to create the first administrator."
@@ -405,12 +417,12 @@ cmd_update() {
   check_dist
   [ -d "$app_root/app" ] || die "KoliKaja is not installed; run: sh $0 install"
   if running "$app_jail"; then
-    jexec -l -d / "$app_jail" service kolikaja stop >/dev/null 2>&1 || true
+    detached jexec -l -d / "$app_jail" service kolikaja stop || true
   fi
   install_app_files
   start_jail "$db_jail"
   if running "$app_jail"; then
-    jexec -l -d / "$app_jail" service kolikaja start >/dev/null
+    detached jexec -l -d / "$app_jail" service kolikaja start
   else
     start_jail "$app_jail"
   fi
@@ -427,8 +439,8 @@ cmd_start() {
 
 # The app first, like "docker compose down" stops dependants before the database.
 cmd_stop() {
-  if running "$app_jail"; then service jail stop "$app_jail" >/dev/null; fi
-  if running "$db_jail"; then service jail stop "$db_jail" >/dev/null; fi
+  if running "$app_jail"; then detached service jail stop "$app_jail"; fi
+  if running "$db_jail"; then detached service jail stop "$db_jail"; fi
 }
 
 cmd_status() {
