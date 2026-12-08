@@ -516,8 +516,8 @@ jobs:
             # The app runs as the unprivileged user 65532, like the container image.
             app_jid="$(jls -j kolikaja jid)"
             db_jid="$(jls -j kolikaja-db jid)"
-            ps -ax -J "$app_jid" -o uid,comm
-            test "$(ps -ax -J "$app_jid" -o uid=,comm= | awk '$2 == "api" { print $1 }')" = 65532
+            # (In FreeBSD ps, "-o uid=,comm=" would be one column with the header ",comm=".)
+            test "$(ps -ax -o jid= -o uid= -o comm= | awk -v j="$app_jid" '$1 == j && $3 == "api" { print $2 }')" = 65532
             # PostgreSQL has no network at all and no TCP listener; only the shared socket works,
             # and only for the app user, root and postgres (peer authentication).
             test "$(jls -j kolikaja-db ip4 ip6)" = "disable disable"
