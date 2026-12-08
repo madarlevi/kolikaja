@@ -544,7 +544,14 @@ contract 0.4.0. Branch `feat/stock-photos`.
   in CI).
 - [x] npm audit: new advisories for `cross-spawn` (high) and `minimatch` (low), development dependencies only; lockfile
   updated with `npm audit fix` (7.1.2, 11.0.12).
-- [ ] CI job `FreeBSD jails` (FreeBSD 14.5 and 15.1 VMs): run URL to be recorded.
+- [x] CI job `FreeBSD jails`. Findings fixed along the way: `jexec -l -U` changes into the user's home (`/nonexistent`)
+  and failed (now `-d /`); daemons started from the installer kept the CI's SSH session open (daemon `-f`, service and
+  jail commands with output in a file); test-only fixes for FreeBSD `ps` (`-ax`, one `-o` per column); a pre-existing
+  race in the smoke test (`curl | grep -q` under pipefail, curl exit 23) now reads the response first. Run
+  https://github.com/madarlevi/kolikaja/actions/runs/48161174907: FreeBSD 15.1 passed every step (install, smoke test,
+  isolation and permission checks, reboot from `jail_list`, settings format, `update`, `restart`, second smoke test,
+  `backup`, log checks, `stop`/`start`); 14.5 passed everything up to the second smoke test, which hit the race above.
+  Final run of both versions: the last CI run of PR #30.
 
 ## Session 13 – Photo picker limits and Unsplash production requirements, v0.6.2 (2026-12-02)
 - [x] Maintainer report: "Túl sok kérés" in the photo picker. Server log: 13 × 429 on `searchStockPhotos`. Causes: the
