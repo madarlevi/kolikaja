@@ -69,6 +69,10 @@ jobs:
           cache: false
       - name: actionlint (with shellcheck)
         run: go run "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}" -color
+      - name: shellcheck of the deploy scripts
+        run: |
+          shellcheck --version | head -2
+          shellcheck --severity=warning deploy/scripts/*.sh deploy/freebsd/*.sh             deploy/freebsd/jail/kolikaja-run deploy/freebsd/jail/kolikaja.rc
 
   site:
     name: Website (links, CSP, rating labels, install YAML)
@@ -444,6 +448,107 @@ jobs:
       - name: Stop the stack
         if: always()
         run: docker compose down -v
+
+  freebsd:
+    name: FreeBSD jails (${{ matrix.release }})
+    # The FreeBSD install (T-77) in a real FreeBSD virtual machine: the release archive, both jails,
+    # the smoke test of the Compose stack and the same isolation checks as the docker job.
+    needs: detect
+    if: needs.detect.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["14.5", "15.1"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Build the FreeBSD release archive
+        run: deploy/freebsd/build-dist.sh v0.0.0-ci dist amd64
+      - name: Install and test in FreeBSD ${{ matrix.release }}
+        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        with:
+          release: ${{ matrix.release }}
+          copyback: false
+          prepare: pkg install -y bash curl jq
+          run: |
+            set -eu
+            # The checksum check of the README works with the tools of the base system.
+            (cd dist && sha256sum -c kolikaja-v0.0.0-ci-freebsd-amd64.tar.gz.sha256)
+            mkdir -p /root/kolikaja-dist
+            tar -xzf dist/kolikaja-v0.0.0-ci-freebsd-amd64.tar.gz -C /root/kolikaja-dist
+            kj="sh /root/kolikaja-dist/kolikaja-v0.0.0-ci-freebsd-amd64/kolikaja-jail.sh"
+            log=/usr/local/jails/kolikaja/var/log/kolikaja.log
+            show_logs() {
+              status=$?
+              if [ "$status" != 0 ]; then
+                echo "--- kolikaja.log"; grep -viE 'bearer|eyJ' "$log" | tail -60 || true
+                echo "--- postgres"; tail -40 /var/db/kolikaja/postgres/data17/log/*.log || true
+                echo "--- consoles"; tail -40 /var/log/jail_console_kolikaja*.log || true
+              fi
+            }
+            trap show_logs EXIT
+
+            # Like the README: no settings file content, no options.
+            $kj install
+            $kj status
+            curl -fsS http://localhost:8080/api/v1/meta | jq -e '.setup_required == true and .server_version == "v0.0.0-ci"' >/dev/null
+            SMOKE_ADMIN="$kj admin" SMOKE_TOKEN_FILE=/root/smoke-token bash deploy/scripts/smoke-test.sh http://localhost:8080
+
+            # The app runs as the unprivileged user 65532, like the container image.
+            app_jid="$(jls -j kolikaja jid)"
+            db_jid="$(jls -j kolikaja-db jid)"
+            test "$(ps -J "$app_jid" -o uid=,comm= | awk '$2 == "api" { print $1 }')" = 65532
+            # PostgreSQL has no network at all and no TCP listener; only the shared socket works,
+            # and only for the app user, root and postgres (peer authentication).
+            test "$(jls -j kolikaja-db ip4 ip6)" = "disable disable"
+            test -z "$(sockstat -46 -l -q -j "$db_jid")"
+            psql_db() { jexec -l "$@" env PGHOST=/var/run/postgresql psql -U kolikaja -d kolikaja -Atc "$sql"; }
+            sql='select 1'; test "$(psql_db kolikaja-db)" = 1
+            sql='show listen_addresses'; test "$(psql_db kolikaja-db)" = ""
+            sql='select 1'
+            if psql_db -U nobody kolikaja-db 2>/dev/null; then echo "another user reached the database"; exit 1; fi
+            # The login key was generated into the data directory, readable only by the app user.
+            test "$(stat -f '%u %Lp' /var/db/kolikaja/data/jwt_secret)" = "65532 600"
+            test "$(stat -f '%Lp' /usr/local/etc/kolikaja/kolikaja.env)" = 640
+
+            # The settings file has the format of the Docker .env file (quotes, comments, blanks).
+            {
+              echo 'INSTANCE_NAME="Jail Teszt Kollégium"'
+              echo '  export SOURCE_CODE_URL=https://example.org/kolikaja-src   # inline comment'
+            } >> /usr/local/etc/kolikaja/kolikaja.env
+
+            # A reboot: every jail of jail_list starts again (rc.d/jail with /etc/jail.conf.d).
+            token="$(cat /root/smoke-token)"
+            service jail stop kolikaja
+            service jail stop kolikaja-db
+            service jail start
+            curl -fsS --retry 60 --retry-delay 2 --retry-all-errors http://localhost:8080/readyz >/dev/null
+            # A token issued before the restart is still valid: same key, same database.
+            test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $token" http://localhost:8080/api/v1/me)" = 200
+            curl -fsS http://localhost:8080/api/v1/meta | jq -e '.setup_required == false and .name == "Jail Teszt Kollégium" and .source_code_url == "https://example.org/kolikaja-src"' >/dev/null
+
+            # Update (the same archive again), restart, and the smoke test once more.
+            $kj update
+            $kj restart
+            SMOKE_ADMIN="$kj admin" bash deploy/scripts/smoke-test.sh http://localhost:8080
+            $kj backup /root/kolikaja.dump
+            test -s /root/kolikaja.dump
+
+            # No 5xx responses and no credentials in the log.
+            if grep -q '"status":5[0-9][0-9]' "$log"; then grep '"status":5' "$log" | head -20; exit 1; fi
+            if grep -qiE -e 'bearer [a-z0-9_-]{8}' -e 'argon2id' -e 'eyJhbGciOi' "$log"; then echo "credential in the log"; exit 1; fi
+            $kj stop
+            $kj start
 
   zap:
     name: OWASP ZAP baseline scan

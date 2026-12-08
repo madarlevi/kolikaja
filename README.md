@@ -22,7 +22,7 @@ visible only to its members, and the server checks membership on every request; 
 dormitories appear in the directory with their name and description.
 
 This repository holds the Go API, the web app, the database migrations, the Docker Compose
-setup, the OpenAPI contract and the documentation. One container serves the web app and the
+setup, the FreeBSD jail installer, the OpenAPI contract and the documentation. One container serves the web app and the
 API on **one port**, like most self-hosted applications: open it in a browser, or point the mobile apps
 at the same address. The mobile apps live in separate repositories:
 
@@ -195,6 +195,30 @@ The usual way to fill the menu is automatic: the dormitory's menu software sends
 **Kezelés → API-kulcsok**, permission `menus:write`). The import is idempotent: sending the same
 week again updates it and keeps the ratings of unchanged dishes. The request format, error codes,
 limits and examples (curl, Python) are in **[docs/integration/menu-api.md](docs/integration/menu-api.md)**.
+
+## Install (FreeBSD jails)
+
+KoliKaja also runs on FreeBSD 14 and 15 (amd64, arm64) in two jails built like the Compose stack: the app
+in jail `kolikaja` (uid 65532, port 8080) and PostgreSQL 17 in jail `kolikaja-db` without any network,
+connected through a shared socket directory. Data lives outside the jails in `/var/db/kolikaja`, like the
+Docker volumes, and the optional settings file `/usr/local/etc/kolikaja/kolikaja.env` takes the same
+settings as `.env`. Every release (from v0.7.0) has an archive per architecture; as root on the host:
+
+```sh
+v=v0.7.0 a=amd64                           # a=arm64 on 64-bit ARM (uname -p: aarch64)
+fetch https://github.com/madarlevi/kolikaja/releases/download/$v/kolikaja-$v-freebsd-$a.tar.gz
+fetch https://github.com/madarlevi/kolikaja/releases/download/$v/kolikaja-$v-freebsd-$a.tar.gz.sha256
+sha256sum -c kolikaja-$v-freebsd-$a.tar.gz.sha256
+tar -xzf kolikaja-$v-freebsd-$a.tar.gz
+sh kolikaja-$v-freebsd-$a/kolikaja-jail.sh install
+```
+
+Then open `http://<server>:8080` and create the first administrator. The same script does updates
+(`update` from the new release's archive), `status`, `logs`, `restart`, `admin promote --email ...`,
+`psql` and `backup <file>`. Everything else, the Docker-to-jail command table and the options (for
+example a separate address for the jail) are in **[deploy/freebsd/README.md](deploy/freebsd/README.md)**.
+CI installs it in real FreeBSD 14.5 and 15.1 virtual machines and runs the same smoke test as the
+Docker stack.
 
 ## Android app
 

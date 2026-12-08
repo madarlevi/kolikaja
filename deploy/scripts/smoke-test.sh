@@ -11,7 +11,7 @@
 #
 # Creates a throw-away user and the demo dormitory, so run it only on test instances.
 # When SMOKE_TOKEN_FILE is set, the access token of the test user is written there (CI
-# passes it to the payload harness). Requires curl, jq and the docker compose CLI.
+# passes it to the payload harness). Requires curl, jq and the docker compose CLI (or SMOKE_ADMIN).
 set -euo pipefail
 
 base="${1:-http://localhost:8080}"
@@ -65,7 +65,10 @@ else
   [ "$code" = 201 ] || fail "register returned $code"
 fi
 
-docker compose exec -T kolikaja /app/admin demo-data --owner-email "$email"
+# The admin CLI: in the Compose stack by default; SMOKE_ADMIN replaces the command for other
+# installs, e.g. "sh kolikaja-jail.sh admin" for the FreeBSD jails (T-77).
+read -r -a admin <<<"${SMOKE_ADMIN:-docker compose exec -T kolikaja /app/admin}"
+"${admin[@]}" demo-data --owner-email "$email"
 
 token="$(curl -fsS -H 'Content-Type: application/json' \
   --data "$(json '{email: $e, password: $p, device_label: "smoke test"}')" "$api/auth/native/login" | jq -r '.access_token')"

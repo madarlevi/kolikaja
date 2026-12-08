@@ -20,7 +20,8 @@ Record the run URL in `docs/PROGRESS.md`; a step without a local run or a CI run
 | golangci-lint, gosec, govulncheck, actionlint | via `go run` / `go install` | Versions pinned in `.github/workflows/ci.yml`; all ran locally in sessions 2 and 3 (session 3 installed them into the git-ignored `apps/api/tmp/bin`; run gosec with `-exclude-dir=tmp`; run govulncheck with `go run` so it uses the go1.27.4 toolchain). Local actionlint runs without shellcheck, so shellcheck findings only appear in CI. |
 | Redocly CLI | via `npx` | `npx @redocly/cli@2.84.0 lint docs/api/openapi.yaml`. |
 | `jq` | **not installed** | Both project hooks exit early without `jq`, so the secret-file guard and auto-formatting are **inactive**. |
-| `shellcheck` | not installed | actionlint uses it in CI (ubuntu runners have it). |
+| `shellcheck` | not installed | actionlint uses it in CI (ubuntu runners have it), and the `workflows` job checks the deploy scripts. Locally: the `shellcheck-py` wheel in a scratch directory (session 14). |
+| FreeBSD (jails) | **not available** | The FreeBSD install (T-77) is verified by the `FreeBSD jails` CI job: `vmactions/freebsd-vm` runs FreeBSD 14.5 and 15.1 virtual machines on ubuntu runners. Locally only the cross-compilation (`GOOS=freebsd`, amd64 and arm64) and the archive build run. |
 | GitHub CLI `gh` | not installed at the start of session 2 | Needed for pull requests, merges, run URLs, description and topics; the maintainer installs and authenticates it (`winget install GitHub.cli`, `gh auth login`). |
 | Git credentials | Git Credential Manager | Pushes to `origin` use the maintainer's stored credentials. |
 | Outbound network | available | npm, Go proxy, Maven Central, PyPI, the Semgrep registry and gnu.org were reachable. Commands outside the permission settings can still be blocked by the Claude Code permission policy; do not work around such blocks. |

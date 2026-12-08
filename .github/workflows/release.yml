@@ -4,7 +4,8 @@
 # Release on tag vX.Y.Z:
 # - creates the GitHub release and attaches the API contract as openapi-vX.Y.Z.yaml
 #   (plus its SHA-256), which the mobile repositories pin in api-version.txt;
-# - builds and pushes ghcr.io/madarlevi/kolikaja:X.Y.Z, :X.Y and :latest (images.yml).
+# - builds and pushes ghcr.io/madarlevi/kolikaja:X.Y.Z, :X.Y and :latest (images.yml);
+# - attaches the FreeBSD archives kolikaja-vX.Y.Z-freebsd-amd64/arm64.tar.gz (T-77).
 # Only GITHUB_TOKEN is used.
 name: Release
 
@@ -61,6 +62,35 @@ jobs:
             v0.*) args+=(--prerelease) ;;
           esac
           gh release create "$TAG" "${args[@]}" "$asset" "${asset}.sha256"
+
+  freebsd:
+    name: FreeBSD archives
+    # Only after the tag passed the main-branch and version checks (the release exists then).
+    needs: contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: apps/api/go.mod
+          cache: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+      - name: Build kolikaja-${{ github.ref_name }}-freebsd-amd64/arm64.tar.gz
+        env:
+          TAG: ${{ github.ref_name }}
+        run: deploy/freebsd/build-dist.sh "$TAG" dist amd64 arm64
+      - name: Attach the archives to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" dist/*.tar.gz dist/*.tar.gz.sha256
 
   images:
     name: Container image (GHCR)

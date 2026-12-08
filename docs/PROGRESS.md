@@ -523,6 +523,19 @@ contract 0.4.0. Branch `feat/stock-photos`.
   maintainer's account (two Wikimedia Commons choices); not driven by the agent.
 - [x] Android v0.6.0 released with the signed APK (kolikaja-android, A-19, A-20).
 
+## Session 14 – FreeBSD jails, contract 0.7.0 (2026-12-08)
+- [x] Maintainer request: move everything of KoliKaja to `C:\Users\Levente\Documents\Project` (the three repositories
+  now live in `Documents\Project\KoliKaja`, `kolikaja-android` and `kolikaja-ios`) and a new platform: FreeBSD jails,
+  "like in Docker", with README notes.
+- [x] T-77: `deploy/freebsd/` – `kolikaja-jail.sh` (install, update, start, stop, restart, status, logs, admin, psql,
+  backup), `build-dist.sh` (release archive for amd64 and arm64), the in-jail rc.d script, `kolikaja-run` (Docker `.env`
+  semantics) and the newsyslog entry; `deploy/freebsd/README.md` with the Docker-to-jail command table; README section
+  "Install (FreeBSD jails)"; the release workflow attaches both archives; the smoke test takes `SMOKE_ADMIN`; the
+  `workflows` CI job runs shellcheck on the deploy scripts.
+- [x] Local: `GOOS=freebsd` builds and `go vet` (amd64, arm64); the archive build (`file`: ELF FreeBSD aarch64);
+  shellcheck 0.11.0 (`--severity=warning`, and strict for the new scripts); actionlint 1.7.12 with shellcheck.
+- [ ] CI job `FreeBSD jails` (FreeBSD 14.5 and 15.1 VMs): run URL to be recorded.
+
 ## Session 13 – Photo picker limits and Unsplash production requirements, v0.6.2 (2026-12-02)
 - [x] Maintainer report: "Túl sok kérés" in the photo picker. Server log: 13 × 429 on `searchStockPhotos`. Causes: the
   T-75 re-search used the whole Unsplash and Openverse budgets, which moderators shared; the per-user limits (20/hour
