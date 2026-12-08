@@ -52,6 +52,20 @@ dist="$(cd "$(dirname "$0")" && pwd)"
 say() { printf '==> %s\n' "$*"; }
 die() { printf 'kolikaja-jail: %s\n' "$*" >&2; exit 1; }
 
+# The settings are written into jail.conf and fstab-style mount lines: no blanks, quotes or separators.
+for v in "$jails_dir" "$data" "$etc" "${KOLIKAJA_IP4:-}" "${KOLIKAJA_IP6:-}"; do
+  case "$v" in
+    *[[:space:]]* | *[\"\;{}]* | *"\\"*) die "invalid setting: $v" ;;
+  esac
+done
+for v in "$jails_dir" "$data" "$etc"; do
+  case "$v" in /?*) ;; *) die "paths must be absolute: $v" ;; esac
+done
+case "$mirror" in
+  https://*) ;;
+  *) die "KOLIKAJA_MIRROR must be an https:// address (base.txz is checked against the mirror's MANIFEST)" ;;
+esac
+
 usage() {
   sed -n '/^# Run as root/,/^#   sh kolikaja-jail.sh backup/p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
@@ -65,10 +79,10 @@ need_root() {
 running() { jls -j "$1" jid >/dev/null 2>&1; }
 
 # Runs a command in the database jail with a clean environment and the shared socket directory.
-db_exec() { jexec -l "$db_jail" env PGHOST=/var/run/postgresql "$@"; }
+db_exec() { jexec -l -d / "$db_jail" env PGHOST=/var/run/postgresql "$@"; }
 
 # Runs a KoliKaja program in the app jail as the app user, with the Docker settings (kolikaja-run).
-app_exec() { jexec -l -U kolikaja "$app_jail" /usr/local/libexec/kolikaja-run "$@"; }
+app_exec() { jexec -l -d / -U kolikaja "$app_jail" /usr/local/libexec/kolikaja-run "$@"; }
 
 check_dist() {
   [ -x "$dist/app/api" ] && [ -f "$dist/app/web/index.html" ] && [ -f "$dist/jail/kolikaja.rc" ] ||
@@ -113,15 +127,18 @@ base_txz() {
 
 make_root() {
   root="$1"
-  if [ -x "$root/bin/sh" ]; then
+  if [ -d "$root" ]; then
     return
   fi
+  [ ! -e "$root.part" ] ||
+    die "$root.part is left from an interrupted install; remove it (chflags -R noschg $root.part; rm -r $root.part) and run install again"
   say "creating $root"
-  mkdir -p "$root"
-  tar -xpf "$2" -C "$root"
-  cp /etc/resolv.conf "$root/etc/resolv.conf" 2>/dev/null || true
+  mkdir -p "$root.part"
+  tar -xpf "$2" -C "$root.part"
+  cp /etc/resolv.conf "$root.part/etc/resolv.conf" 2>/dev/null || true
   # The CA certificates (outgoing HTTPS of the photo sources, pkg).
-  certctl -D "$root" rehash >/dev/null 2>&1 || true
+  certctl -D "$root.part" rehash >/dev/null 2>&1 || true
+  mv "$root.part" "$root"
 }
 
 add_app_user() {
@@ -141,6 +158,9 @@ setup_db_root() {
     if ! running "$db_jail"; then
       mount -t devfs devfs "$db_root/dev"
       devfs_mounted=1
+      # Only the devices a jail sees (ruleset 4, devfsrules_jail) for the package scripts.
+      devfs -m "$db_root/dev" ruleset 4
+      devfs -m "$db_root/dev" rule applyset
     fi
     status=0
     ASSUME_ALWAYS_YES=yes pkg -c "$db_root" install -y "postgresql${pg_major}-server" || status=$?
@@ -149,15 +169,22 @@ setup_db_root() {
     [ "$status" = 0 ] || die "pkg install postgresql${pg_major}-server failed"
   fi
   # The app user exists in the database jail too: peer authentication maps uid 65532 to "kolikaja".
+  # PostgreSQL gives its socket the group kolikaja (mode 0770), so postgres has to be a member.
   add_app_user "$db_root"
+  pw -R "$db_root" groupmod kolikaja -m postgres
   mkdir -p "$db_root/var/db/postgres" "$db_root/var/run/postgresql"
   sysrc -f "$db_root/etc/rc.conf" sendmail_enable=NONE syslogd_flags=-ss \
     postgresql_data="/var/db/postgres/data$pg_major" >/dev/null
   pg_uid="$(pw -R "$db_root" usershow postgres | cut -d: -f3)"
   pg_gid="$(pw -R "$db_root" usershow postgres | cut -d: -f4)"
   install -d -o "$pg_uid" -g "$pg_gid" -m 0700 "$data/postgres"
-  install -d -o "$pg_uid" -g "$pg_gid" -m 0755 "$data/socket"
+  install -d -o "$pg_uid" -g "$app_uid" -m 0750 "$data/socket"
 }
+
+# Writes stdin to a file of the database cluster as postgres inside the jail, so that nothing in the
+# cluster directory (writable by postgres) can redirect a write of host root through a symlink.
+pg_write() { jexec -l -d / -U postgres "$db_jail" /bin/sh -c 'umask 077 && cat > "$1"' sh "$1"; }
+pg_append() { jexec -l -d / -U postgres "$db_jail" /bin/sh -c 'umask 077 && cat >> "$1"' sh "$1"; }
 
 init_db() {
   pgdata="$data/postgres/data$pg_major"
@@ -165,40 +192,43 @@ init_db() {
     say "creating the database cluster"
     # The superuser is "kolikaja", like POSTGRES_USER in docker-compose.yml. C.UTF-8 sorts by code
     # point, like the musl-based postgres:17-alpine image.
-    jexec -l -U postgres "$db_jail" /usr/local/bin/initdb -D "/var/db/postgres/data$pg_major" \
+    jexec -l -d / -U postgres "$db_jail" /usr/local/bin/initdb -D "/var/db/postgres/data$pg_major" \
       -U kolikaja -E UTF8 --locale=C.UTF-8 --auth-local=peer --auth-host=reject >/dev/null
-    # Peer authentication instead of the container's "trust": only the app user (uid 65532) and
-    # root or postgres inside the database jail may connect, all as the role kolikaja.
-    cat > "$pgdata/pg_hba.conf" <<'EOF'
+    # Peer authentication instead of the container's "trust": only the app user (uid 65532) and root
+    # inside the database jail may connect, both as the role kolikaja; the socket itself is 0770
+    # with the group kolikaja (T-77).
+    jpgdata="/var/db/postgres/data$pg_major"
+    pg_write "$jpgdata/pg_hba.conf" <<'EOF'
 # KoliKaja (kolikaja-jail.sh): Unix socket only, peer authentication through the map in pg_ident.conf.
 # TYPE  DATABASE  USER  METHOD
 local   all       all   peer map=kolikaja
 EOF
-    cat > "$pgdata/pg_ident.conf" <<'EOF'
+    pg_write "$jpgdata/pg_ident.conf" <<'EOF'
 # KoliKaja (kolikaja-jail.sh): operating system user -> database role.
 # MAPNAME   SYSTEM-USERNAME  PG-USERNAME
 kolikaja    kolikaja         kolikaja
 kolikaja    root             kolikaja
-kolikaja    postgres         kolikaja
 EOF
-    cat >> "$pgdata/postgresql.conf" <<'EOF'
+    pg_append "$jpgdata/postgresql.conf" <<'EOF'
 
 # KoliKaja (kolikaja-jail.sh): no network listener at all, like "postgres -c listen_addresses=" in
 # docker-compose.yml; the socket is in the directory shared with the app jail.
 listen_addresses = ''
 unix_socket_directories = '/var/run/postgresql'
+unix_socket_group = 'kolikaja'
+unix_socket_permissions = 0770
+# The port's default is syslog; files in the cluster's log directory like the container's stderr log.
+log_destination = 'stderr'
 logging_collector = on
 log_directory = 'log'
 log_filename = 'postgresql-%a.log'
 log_truncate_on_rotation = on
 log_rotation_age = 1d
 EOF
-    chown "$pg_uid:$pg_gid" "$pgdata/pg_hba.conf" "$pgdata/pg_ident.conf" "$pgdata/postgresql.conf"
-    chmod 0600 "$pgdata/pg_hba.conf" "$pgdata/pg_ident.conf"
   fi
   sysrc -f "$db_root/etc/rc.conf" postgresql_enable=YES >/dev/null
-  if ! jexec -l "$db_jail" service postgresql status >/dev/null 2>&1; then
-    jexec -l "$db_jail" service postgresql start >/dev/null
+  if ! jexec -l -d / "$db_jail" service postgresql status >/dev/null 2>&1; then
+    jexec -l -d / "$db_jail" service postgresql start >/dev/null
   fi
   i=0
   until db_exec pg_isready -q -U kolikaja -d postgres; do
@@ -266,6 +296,7 @@ common_params() {
   devfs_ruleset = 4;
   enforce_statfs = 2;
   children.max = 0;
+  allow.unprivileged_proc_debug = 0;
   exec.clean;
   exec.start = "/bin/sh /etc/rc";
   exec.stop = "/bin/sh /etc/rc.shutdown jail";
@@ -331,6 +362,7 @@ wait_healthy() {
     i=$((i + 1))
     if [ "$i" -ge 90 ]; then
       tail -n 30 "$app_root/var/log/kolikaja.log" >&2 || true
+      app_exec /app/api healthcheck >&2 || true
       die "KoliKaja did not become ready"
     fi
     sleep 2
@@ -343,8 +375,12 @@ cmd_install() {
   need_root
   check_dist
   base="$(base_txz)"
+  # Only root may enter the data and jail directories on the host, like /var/lib/docker: the
+  # nullfs mounts are also visible under the jail roots, and host users must not reach the socket
+  # or the database files through either path (jails do not need the parent directories).
   mkdir -p "$jails_dir" "$data"
-  chmod 0755 "$data"
+  chown root:wheel "$data"
+  chmod 0700 "$data" "$jails_dir"
   make_root "$db_root" "$base"
   make_root "$app_root" "$base"
   setup_db_root
@@ -354,8 +390,11 @@ cmd_install() {
   start_jail "$db_jail"
   init_db
   start_jail "$app_jail"
-  if ! jexec -l "$app_jail" service kolikaja status >/dev/null 2>&1; then
-    jexec -l "$app_jail" service kolikaja start >/dev/null
+  # A running app restarts, so that a newer archive's programs are in use.
+  if jexec -l -d / "$app_jail" service kolikaja status >/dev/null 2>&1; then
+    jexec -l -d / "$app_jail" service kolikaja restart >/dev/null
+  else
+    jexec -l -d / "$app_jail" service kolikaja start >/dev/null
   fi
   wait_healthy
   say "KoliKaja $(cat "$dist/VERSION") is running on port 8080. Open it in a browser to create the first administrator."
@@ -366,12 +405,12 @@ cmd_update() {
   check_dist
   [ -d "$app_root/app" ] || die "KoliKaja is not installed; run: sh $0 install"
   if running "$app_jail"; then
-    jexec -l "$app_jail" service kolikaja stop >/dev/null 2>&1 || true
+    jexec -l -d / "$app_jail" service kolikaja stop >/dev/null 2>&1 || true
   fi
   install_app_files
   start_jail "$db_jail"
   if running "$app_jail"; then
-    jexec -l "$app_jail" service kolikaja start >/dev/null
+    jexec -l -d / "$app_jail" service kolikaja start >/dev/null
   else
     start_jail "$app_jail"
   fi
@@ -417,8 +456,10 @@ case "$cmd" in
   logs)
     need_root
     if [ "${1:-}" = db ]; then
-      # The newest file of the weekly ring (postgresql-Mon.log ... postgresql-Sun.log, in UTC).
-      tail -n 100 -F "$(ls -t "$data/postgres/data$pg_major/log/"postgresql-*.log | head -n 1)"
+      # The newest file of the weekly ring (postgresql-Mon.log ... postgresql-Sun.log, in UTC),
+      # read as postgres inside the jail.
+      jexec -l -d / -U postgres "$db_jail" /bin/sh -c \
+        'exec tail -n 100 -F "$(ls -t "$1"/log/postgresql-*.log | head -n 1)"' sh "/var/db/postgres/data$pg_major"
     else
       tail -n 100 -F "$app_root/var/log/kolikaja.log"
     fi
@@ -428,7 +469,8 @@ case "$cmd" in
   backup)
     need_root
     [ "$#" -eq 1 ] || die "usage: $0 backup <file>"
-    db_exec pg_dump -U kolikaja --format=custom kolikaja > "$1"
+    # The dump holds e-mail addresses and password hashes: readable by root only.
+    (umask 077 && db_exec pg_dump -U kolikaja --format=custom kolikaja > "$1")
     say "database written to $1; keep $data/data as well (the login signing key)"
     ;;
   *) usage ;;

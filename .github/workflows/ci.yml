@@ -473,7 +473,14 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - name: Build the FreeBSD release archive
-        run: deploy/freebsd/build-dist.sh v0.0.0-ci dist amd64
+        run: |
+          deploy/freebsd/build-dist.sh v0.0.0-ci dist amd64
+          # The licence material of the container image is in the archive too.
+          tar -tzf dist/kolikaja-v0.0.0-ci-freebsd-amd64.tar.gz > contents.txt
+          for f in LICENSE doc/LICENSE doc/THIRD_PARTY_LICENSES.md doc/licenses/go/LICENSE doc/licenses/go/PATENTS \
+            app/web/LICENSE.txt app/web/third-party-licenses.txt app/api app/admin app/migrate kolikaja-jail.sh; do
+            grep -qx "kolikaja-v0.0.0-ci-freebsd-amd64/$f" contents.txt || { echo "missing in the archive: $f"; exit 1; }
+          done
       - name: Install and test in FreeBSD ${{ matrix.release }}
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
         with:
@@ -512,7 +519,7 @@ jobs:
             # and only for the app user, root and postgres (peer authentication).
             test "$(jls -j kolikaja-db ip4 ip6)" = "disable disable"
             test -z "$(sockstat -46 -l -q -j "$db_jid")"
-            psql_db() { jexec -l "$@" env PGHOST=/var/run/postgresql psql -U kolikaja -d kolikaja -Atc "$sql"; }
+            psql_db() { jexec -l -d / "$@" env PGHOST=/var/run/postgresql psql -U kolikaja -d kolikaja -Atc "$sql"; }
             sql='select 1'; test "$(psql_db kolikaja-db)" = 1
             sql='show listen_addresses'; test "$(psql_db kolikaja-db)" = ""
             sql='select 1'
@@ -520,10 +527,19 @@ jobs:
             # The login key was generated into the data directory, readable only by the app user.
             test "$(stat -f '%u %Lp' /var/db/kolikaja/data/jwt_secret)" = "65532 600"
             test "$(stat -f '%Lp' /usr/local/etc/kolikaja/kolikaja.env)" = 640
+            # Host users reach neither the data nor the socket (directly or through the jail roots), and
+            # the socket itself is only for the group of the app user.
+            test "$(stat -f '%u %Lp' /var/db/kolikaja)" = "0 700"
+            test "$(stat -f '%Lp %g' /var/db/kolikaja/socket)" = "750 65532"
+            test "$(stat -f '%Lp %g' /var/db/kolikaja/socket/.s.PGSQL.5432)" = "770 65532"
+            for p in /var/db/kolikaja/socket /usr/local/jails/kolikaja-db/var/run/postgresql \
+              /usr/local/jails/kolikaja/run/postgresql /usr/local/jails/kolikaja-db/var/db/postgres; do
+              if su -m nobody -c "ls $p" >/dev/null 2>&1; then echo "a host user can enter $p"; exit 1; fi
+            done
 
             # The settings file has the format of the Docker .env file (quotes, comments, blanks).
             {
-              echo 'INSTANCE_NAME="Jail Teszt Kollégium"'
+              echo 'INSTANCE_NAME = "Jail Teszt Kollégium"   # quoted, with a comment'
               echo '  export SOURCE_CODE_URL=https://example.org/kolikaja-src   # inline comment'
             } >> /usr/local/etc/kolikaja/kolikaja.env
 
@@ -543,6 +559,7 @@ jobs:
             SMOKE_ADMIN="$kj admin" bash deploy/scripts/smoke-test.sh http://localhost:8080
             $kj backup /root/kolikaja.dump
             test -s /root/kolikaja.dump
+            test "$(stat -f '%Lp' /root/kolikaja.dump)" = 600
 
             # No 5xx responses and no credentials in the log.
             if grep -q '"status":5[0-9][0-9]' "$log"; then grep '"status":5' "$log" | head -20; exit 1; fi

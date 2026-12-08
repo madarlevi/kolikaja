@@ -34,7 +34,9 @@ trap 'rm -rf "$work"' EXIT
 if [ "${KOLIKAJA_SKIP_WEB_BUILD:-0}" != 1 ]; then
   (cd "$root/apps/web" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
 fi
-[ -f "$root/apps/web/dist/index.html" ] || { echo "apps/web/dist is missing" >&2; exit 1; }
+for f in index.html LICENSE.txt third-party-licenses.txt; do
+  [ -f "$root/apps/web/dist/$f" ] || { echo "apps/web/dist/$f is missing (npm run build)" >&2; exit 1; }
+done
 
 sha256_line() {
   if command -v sha256sum >/dev/null 2>&1; then

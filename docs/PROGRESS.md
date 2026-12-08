@@ -534,6 +534,16 @@ contract 0.4.0. Branch `feat/stock-photos`.
   `workflows` CI job runs shellcheck on the deploy scripts.
 - [x] Local: `GOOS=freebsd` builds and `go vet` (amd64, arm64); the archive build (`file`: ELF FreeBSD aarch64);
   shellcheck 0.11.0 (`--severity=warning`, and strict for the new scripts); actionlint 1.7.12 with shellcheck.
+- [x] Security review (`security-reviewer`): no critical or high findings; 4 medium, 6 low, info. Fixed: release build
+  with a read-only token and a separate upload job; host access to data, socket and jail directories (0700 root,
+  socket 0770 group kolikaja, `postgres` removed from the peer map); backups 0600; plus the low items listed in T-77.
+  Recorded with a reason in T-77: the `ip4 = inherit` default (medium) and four low items.
+- [x] Legal audit (`legal-auditor`): no failures; low items fixed (licence and source section in the FreeBSD README,
+  section 13 wording, THIRD_PARTY_LICENSES.md mentions the archive and that FreeBSD base and PostgreSQL are not
+  redistributed, web licence files required by `build-dist.sh`, operator legal-links reminder, archive contents checked
+  in CI).
+- [x] npm audit: new advisories for `cross-spawn` (high) and `minimatch` (low), development dependencies only; lockfile
+  updated with `npm audit fix` (7.1.2, 11.0.12).
 - [ ] CI job `FreeBSD jails` (FreeBSD 14.5 and 15.1 VMs): run URL to be recorded.
 
 ## Session 13 – Photo picker limits and Unsplash production requirements, v0.6.2 (2026-12-02)

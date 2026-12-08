@@ -39,12 +39,26 @@ if [ -r "$env_file" ]; then
     esac
     key="${line%%=*}"
     value="${line#*=}"
+    # Blanks around "=" are ignored, like Docker Compose does.
+    while :; do
+      case "$key" in
+        *" " | *"	") key="${key%?}" ;;
+        *) break ;;
+      esac
+    done
+    while :; do
+      case "$value" in
+        " "* | "	"*) value="${value#?}" ;;
+        *) break ;;
+      esac
+    done
     case "$key" in
       "" | [0-9]* | *[!A-Za-z0-9_]*) echo "kolikaja-run: $env_file line $n ignored (invalid name)" >&2; continue ;;
     esac
     case "$value" in
-      \"*\") value="${value#\"}"; value="${value%\"}" ;;
-      \'*\') value="${value#\'}"; value="${value%\'}" ;;
+      # A quoted value ends at its closing quote; a comment may follow it.
+      \"*\"*) value="${value#\"}"; value="${value%%\"*}" ;;
+      \'*\'*) value="${value#\'}"; value="${value%%\'*}" ;;
       *)
         # An unquoted value ends before " #" (inline comment) and loses trailing blanks.
         value="${value%% #*}"

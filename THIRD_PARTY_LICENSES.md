@@ -7,7 +7,9 @@ KoliKaja itself is licensed under the GNU Affero General Public License v3.0 onl
 [LICENSE](LICENSE)). The API binaries (`api`, `migrate`, `admin`) link the third-party Go
 modules below. The full licence texts are shipped in the API container image under
 `/usr/share/doc/kolikaja/licenses/` (collected at build time by `deploy/docker/api.Dockerfile`
-from the modules that are actually linked).
+from the modules that are actually linked) and, the same way, in the FreeBSD release archives
+under `doc/licenses/` (`deploy/freebsd/build-dist.sh`; installed into the jail as
+`/usr/share/doc/kolikaja/`).
 
 This list was compiled from `go list -deps ./cmd/...` and the licence files in the module cache
 on 2026-11-28 (updated 2026-12-01). Update it whenever `apps/api/go.mod` changes. This is a list of notices, not legal
@@ -42,7 +44,9 @@ Test-only dependency (not in the binaries): gopkg.in/yaml.v3 (MIT and Apache-2.0
 The API image is built on `gcr.io/distroless/static-debian12:nonroot`, which contains Debian
 packages under their own licences; their copyright files are in the image under
 `/usr/share/doc/`. The `postgres:17-alpine` image (PostgreSQL License) is pulled by the operator
-from Docker Hub and is not redistributed by this project.
+from Docker Hub and is not redistributed by this project. The FreeBSD install (T-77) contains no
+base system: the operator's host downloads the FreeBSD base system and the PostgreSQL 17 package
+from the FreeBSD project's servers, and this project does not redistribute them.
 
 ## Web app (bundled into the JavaScript and fonts served to browsers)
 

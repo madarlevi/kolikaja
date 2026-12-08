@@ -675,8 +675,8 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
 > `kolikaja-db` (PostgreSQL 17 from pkg, installed from the host with `pkg -c`; `ip4`/`ip6` disabled,
 > `listen_addresses` empty, SysV IPC namespaces of its own). Host directories replace the volumes:
 > `/var/db/kolikaja/{data,postgres,socket}` and `/usr/local/etc/kolikaja` (read-only in the jail), mounted with nullfs.
-> The database uses **peer** authentication with a map (app uid 65532, root and postgres -> role `kolikaja`) instead
-> of the container's `trust`. Port 8080 is on the host's addresses (`ip4 = inherit`) unless `KOLIKAJA_IP4/6` gives
+> The database uses **peer** authentication with a map (app uid 65532 and root -> role `kolikaja`) and a 0770 socket
+> (group `kolikaja`) instead of the container's `trust`; `/var/db/kolikaja` and the jails directory are 0700 root. Port 8080 is on the host's addresses (`ip4 = inherit`) unless `KOLIKAJA_IP4/6` gives
 > the jail its own. The release workflow attaches both archives; CI runs the install in FreeBSD 14.5 and 15.1 VMs.
 
 *Original phase 1 design, superseded by T-66 and T-71 (kept for history):* Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
