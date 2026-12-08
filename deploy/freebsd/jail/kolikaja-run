@@ -1,0 +1,80 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 madarlevi
+#
+# Runs a KoliKaja program inside the "kolikaja" jail with the settings it gets in Docker
+# (docs/DECISIONS.md T-77), so the same names and values work on both platforms:
+#   1. the defaults of the container image and docker-compose.yml (WEB_DIR, DATA_DIR, TZ);
+#   2. the optional settings file /usr/local/etc/kolikaja/kolikaja.env, in the format of the
+#      Docker .env file: KEY=value lines, "#" comments, optional quotes, no shell expansion.
+# The database is reached through the shared socket directory /run/postgresql, the built-in default.
+#
+#   kolikaja-run /app/api            (the service, started by /usr/local/etc/rc.d/kolikaja)
+#   kolikaja-run /app/admin promote --email <address>
+set -eu
+
+export WEB_DIR=/app/web DATA_DIR=/data TZ=Europe/Budapest
+env_file="${KOLIKAJA_ENV_FILE:-/usr/local/etc/kolikaja/kolikaja.env}"
+cr="$(printf '\r')"
+
+if [ -r "$env_file" ]; then
+  n=0
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    line="${line%"$cr"}"
+    # Leading blanks and an optional "export " prefix are ignored, like Docker Compose does.
+    while :; do
+      case "$line" in
+        " "* | "	"*) line="${line#?}" ;;
+        *) break ;;
+      esac
+    done
+    case "$line" in
+      "" | "#"*) continue ;;
+      "export "*) line="${line#export }" ;;
+    esac
+    case "$line" in
+      *=*) ;;
+      *) echo "kolikaja-run: $env_file line $n ignored (no '=')" >&2; continue ;;
+    esac
+    key="${line%%=*}"
+    value="${line#*=}"
+    # Blanks around "=" are ignored, like Docker Compose does.
+    while :; do
+      case "$key" in
+        *" " | *"	") key="${key%?}" ;;
+        *) break ;;
+      esac
+    done
+    while :; do
+      case "$value" in
+        " "* | "	"*) value="${value#?}" ;;
+        *) break ;;
+      esac
+    done
+    case "$key" in
+      "" | [0-9]* | *[!A-Za-z0-9_]*) echo "kolikaja-run: $env_file line $n ignored (invalid name)" >&2; continue ;;
+    esac
+    case "$value" in
+      # A quoted value ends at its closing quote; a comment may follow it.
+      \"*\"*) value="${value#\"}"; value="${value%%\"*}" ;;
+      \'*\'*) value="${value#\'}"; value="${value%%\'*}" ;;
+      *)
+        # An unquoted value ends before " #" (inline comment) and loses trailing blanks.
+        value="${value%% #*}"
+        while :; do
+          case "$value" in
+            *" " | *"	") value="${value%?}" ;;
+            *) break ;;
+          esac
+        done
+        ;;
+    esac
+    export "$key=$value"
+  done < "$env_file"
+elif [ -e "$env_file" ]; then
+  echo "kolikaja-run: $env_file is not readable by $(id -un)" >&2
+  exit 1
+fi
+
+exec "$@"

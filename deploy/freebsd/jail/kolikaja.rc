@@ -1,0 +1,56 @@
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 madarlevi
+#
+# PROVIDE: kolikaja
+# REQUIRE: LOGIN NETWORKING
+# KEYWORD: shutdown
+#
+# The KoliKaja service inside the "kolikaja" jail (docs/DECISIONS.md T-77), installed as
+# /usr/local/etc/rc.d/kolikaja by kolikaja-jail.sh. daemon(8) runs /app/api as the unprivileged
+# user kolikaja (uid 65532, like the container image) and restarts it when it stops, like
+# "restart: unless-stopped" in docker-compose.yml.
+#
+#   kolikaja_enable="YES"
+#   kolikaja_log="/var/log/kolikaja.log"     output of the API (rotated by newsyslog)
+#
+#   service kolikaja healthcheck             the container health check (GET /readyz)
+
+# The rc.subr(8) variables below (rcvar, command, ...) are read by run_rc_command.
+# shellcheck disable=SC2034,SC1091
+. /etc/rc.subr
+
+name=kolikaja
+rcvar=kolikaja_enable
+desc="KoliKaja dormitory menus and ratings"
+
+load_rc_config $name
+
+: "${kolikaja_enable:=NO}"
+: "${kolikaja_log:=/var/log/kolikaja.log}"
+
+# Not ${name}_user: rc.subr would start daemon(8) itself as that user.
+kolikaja_account=kolikaja
+pidfile=/var/run/kolikaja.pid
+procname=/usr/sbin/daemon
+command=/usr/sbin/daemon
+# -f: daemon(8) itself lets go of the terminal of whoever started the service.
+command_args="-f -r -R 5 -H -P ${pidfile} -o ${kolikaja_log} -u ${kolikaja_account} /usr/local/libexec/kolikaja-run /app/api"
+start_precmd=kolikaja_prestart
+extra_commands=healthcheck
+healthcheck_cmd=kolikaja_healthcheck
+
+kolikaja_prestart()
+{
+	# daemon(8) reopens the log after rotation (-H) as kolikaja, so the user owns it.
+	if [ ! -e "${kolikaja_log}" ]; then
+		install -o ${kolikaja_account} -g ${kolikaja_account} -m 0640 /dev/null "${kolikaja_log}"
+	fi
+}
+
+kolikaja_healthcheck()
+{
+	su -m ${kolikaja_account} -c '/usr/local/libexec/kolikaja-run /app/api healthcheck'
+}
+
+run_rc_command "$1"

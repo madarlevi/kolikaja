@@ -77,7 +77,8 @@ apps/api/                  Go backend (module github.com/madarlevi/kolikaja/apps
   tests/security/          SQL injection and XSS payload harness generated from the contract
 apps/web/                  React + TypeScript + Vite (src/app, src/features, src/api, src/components/ui,
                            src/i18n, src/lib)
-deploy/                    docker/ (Dockerfiles), proxy/ (Caddyfile), scripts/ (backup, restore, secrets)
+deploy/                    docker/ (Dockerfiles), freebsd/ (jail installer, T-77), proxy/ (Caddyfile),
+                           scripts/ (smoke test)
 docs/                      SPEC, DECISIONS, ARCHITECTURE, PROGRESS, ENVIRONMENT, SECURITY-PLAN, DESIGN,
                            LEGAL_AUDIT, api/openapi.yaml, api/authz-matrix.md
 scripts/                   repository tooling (check-authz-matrix.sh; web client generation in phase 4)
@@ -666,6 +667,17 @@ CORS is off unless `CORS_ALLOWED_ORIGINS` lists origins; native apps do not need
 > for a release tag (after the release checks), with SBOM and provenance attestations. `docker-compose.yml` only
 > pulls (`:latest`; the operator edits the tag to pin a version), so an installation needs nothing but that file;
 > `docker-compose.build.yml` builds from the repository (CI and modified versions).
+> **FreeBSD jails (T-77):** the same two-part layout without Docker. `deploy/freebsd/build-dist.sh` builds the
+> release archive `kolikaja-vX.Y.Z-freebsd-<amd64|arm64>.tar.gz` (the image's programs cross-compiled with
+> `CGO_ENABLED=0 GOOS=freebsd`, the web build and the same licence files); `kolikaja-jail.sh install` creates jail
+> `kolikaja` (`/app`, `/data`, `/run/postgresql` like the image; daemon(8) runs `/app/api` as uid 65532 and restarts
+> it; `kolikaja-run` applies the image defaults and the optional `kolikaja.env` in the Docker `.env` format) and jail
+> `kolikaja-db` (PostgreSQL 17 from pkg, installed from the host with `pkg -c`; `ip4`/`ip6` disabled,
+> `listen_addresses` empty, SysV IPC namespaces of its own). Host directories replace the volumes:
+> `/var/db/kolikaja/{data,postgres,socket}` and `/usr/local/etc/kolikaja` (read-only in the jail), mounted with nullfs.
+> The database uses **peer** authentication with a map (app uid 65532 and root -> role `kolikaja`) and a 0770 socket
+> (group `kolikaja`) instead of the container's `trust`; `/var/db/kolikaja` and the jails directory are 0700 root. Port 8080 is on the host's addresses (`ip4 = inherit`) unless `KOLIKAJA_IP4/6` gives
+> the jail its own. The release workflow attaches both archives; CI runs the install in FreeBSD 14.5 and 15.1 VMs.
 
 *Original phase 1 design, superseded by T-66 and T-71 (kept for history):* Compose services: `postgres` (17-alpine, volume, `pg_isready`), `minio` (volume, health check; see the open
 question in §18), `minio-init` (one-shot: bucket, lifecycle rule, least-privilege user and policy), `migrate`

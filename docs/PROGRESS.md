@@ -523,6 +523,36 @@ contract 0.4.0. Branch `feat/stock-photos`.
   maintainer's account (two Wikimedia Commons choices); not driven by the agent.
 - [x] Android v0.6.0 released with the signed APK (kolikaja-android, A-19, A-20).
 
+## Session 14 – FreeBSD jails, contract 0.7.0 (2026-12-08)
+- [x] Maintainer request: move everything of KoliKaja to `C:\Users\Levente\Documents\Project` (the three repositories
+  now live in `Documents\Project\KoliKaja`, `kolikaja-android` and `kolikaja-ios`) and a new platform: FreeBSD jails,
+  "like in Docker", with README notes.
+- [x] T-77: `deploy/freebsd/` – `kolikaja-jail.sh` (install, update, start, stop, restart, status, logs, admin, psql,
+  backup), `build-dist.sh` (release archive for amd64 and arm64), the in-jail rc.d script, `kolikaja-run` (Docker `.env`
+  semantics) and the newsyslog entry; `deploy/freebsd/README.md` with the Docker-to-jail command table; README section
+  "Install (FreeBSD jails)"; the release workflow attaches both archives; the smoke test takes `SMOKE_ADMIN`; the
+  `workflows` CI job runs shellcheck on the deploy scripts.
+- [x] Local: `GOOS=freebsd` builds and `go vet` (amd64, arm64); the archive build (`file`: ELF FreeBSD aarch64);
+  shellcheck 0.11.0 (`--severity=warning`, and strict for the new scripts); actionlint 1.7.12 with shellcheck.
+- [x] Security review (`security-reviewer`): no critical or high findings; 4 medium, 6 low, info. Fixed: release build
+  with a read-only token and a separate upload job; host access to data, socket and jail directories (0700 root,
+  socket 0770 group kolikaja, `postgres` removed from the peer map); backups 0600; plus the low items listed in T-77.
+  Recorded with a reason in T-77: the `ip4 = inherit` default (medium) and four low items.
+- [x] Legal audit (`legal-auditor`): no failures; low items fixed (licence and source section in the FreeBSD README,
+  section 13 wording, THIRD_PARTY_LICENSES.md mentions the archive and that FreeBSD base and PostgreSQL are not
+  redistributed, web licence files required by `build-dist.sh`, operator legal-links reminder, archive contents checked
+  in CI).
+- [x] npm audit: new advisories for `cross-spawn` (high) and `minimatch` (low), development dependencies only; lockfile
+  updated with `npm audit fix` (7.1.2, 11.0.12).
+- [x] CI job `FreeBSD jails`. Findings fixed along the way: `jexec -l -U` changes into the user's home (`/nonexistent`)
+  and failed (now `-d /`); daemons started from the installer kept the CI's SSH session open (daemon `-f`, service and
+  jail commands with output in a file); test-only fixes for FreeBSD `ps` (`-ax`, one `-o` per column); a pre-existing
+  race in the smoke test (`curl | grep -q` under pipefail, curl exit 23) now reads the response first. Run
+  https://github.com/madarlevi/kolikaja/actions/runs/48161174907: FreeBSD 15.1 passed every step (install, smoke test,
+  isolation and permission checks, reboot from `jail_list`, settings format, `update`, `restart`, second smoke test,
+  `backup`, log checks, `stop`/`start`); 14.5 passed everything up to the second smoke test, which hit the race above.
+  Final run of both versions: the last CI run of PR #30.
+
 ## Session 13 – Photo picker limits and Unsplash production requirements, v0.6.2 (2026-12-02)
 - [x] Maintainer report: "Túl sok kérés" in the photo picker. Server log: 13 × 429 on `searchStockPhotos`. Causes: the
   T-75 re-search used the whole Unsplash and Openverse budgets, which moderators shared; the per-user limits (20/hour
