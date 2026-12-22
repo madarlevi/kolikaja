@@ -12,7 +12,7 @@ under `doc/licenses/` (`deploy/freebsd/build-dist.sh`; installed into the jail a
 `/usr/share/doc/kolikaja/`).
 
 This list was compiled from `go list -deps ./cmd/...` and the licence files in the module cache
-on 2026-11-28 (updated 2026-12-01). Update it whenever `apps/api/go.mod` changes. This is a list of notices, not legal
+on 2026-11-28 (updated 2026-12-22). Update it whenever `apps/api/go.mod` changes. This is a list of notices, not legal
 advice.
 
 ## Go modules linked into the API binaries
@@ -20,7 +20,7 @@ advice.
 | Module | Version | Licence | Source |
 |---|---|---|---|
 | github.com/go-chi/chi/v5 | v5.5.0 | MIT | https://github.com/go-chi/chi |
-| github.com/golang-jwt/jwt/v5 | v5.3.1 | MIT | https://github.com/golang-jwt/jwt |
+| github.com/golang-jwt/jwt/v5 | v5.4.0 | MIT | https://github.com/golang-jwt/jwt |
 | github.com/golang-migrate/migrate/v4 | v4.20.1 | MIT | https://github.com/golang-migrate/migrate |
 | github.com/google/uuid | v1.6.0 | BSD-3-Clause | https://github.com/google/uuid |
 | github.com/jackc/pgx/v5 | v5.13.0 | MIT | https://github.com/jackc/pgx |
@@ -30,11 +30,11 @@ advice.
 | github.com/jackc/puddle/v2 | v2.2.3 | MIT | https://github.com/jackc/puddle |
 | github.com/kr/text | v0.2.0 (indirect, not linked into the binaries) | MIT | https://github.com/kr/text |
 | github.com/rogpeppe/go-internal | v1.16.0 (indirect, not linked into the binaries) | BSD-3-Clause | https://github.com/rogpeppe/go-internal |
-| golang.org/x/crypto | v0.59.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/crypto |
-| golang.org/x/image | v0.48.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/image |
-| golang.org/x/text | v0.44.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/text |
+| golang.org/x/crypto | v0.61.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/crypto |
+| golang.org/x/image | v0.49.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/image |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/text |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/sync |
-| golang.org/x/sys | v0.50.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/sys |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/sys |
 | Go standard library (including `time/tzdata`) | go1.27.5 | BSD-3-Clause (with PATENTS grant) | https://go.dev |
 
 Test-only dependency (not in the binaries): gopkg.in/yaml.v3 (MIT and Apache-2.0).
@@ -62,9 +62,9 @@ login and registration pages link to both (docs/DECISIONS.md T-60). Direct depen
 | @fontsource-variable/inter (Inter typeface) | 5.3.0 | OFL-1.1 | https://github.com/fontsource/font-files |
 | @tanstack/react-query | 5.108.4 | MIT | https://github.com/TanStack/query |
 | i18next | 27.2.10 | MIT | https://github.com/i18next/i18next |
-| lucide-react | 1.83.0 | ISC | https://github.com/lucide-icons/lucide |
+| lucide-react | 1.88.0 | ISC | https://github.com/lucide-icons/lucide |
 | openapi-fetch | 0.17.0 | MIT | https://github.com/openapi-ts/openapi-typescript |
-| radix-ui | 1.8.1 | MIT | https://github.com/radix-ui/primitives |
+| radix-ui | 1.8.3 | MIT | https://github.com/radix-ui/primitives |
 | react, react-dom | 19.3.1 | MIT | https://github.com/facebook/react |
 | react-i18next | 18.0.3 | MIT | https://github.com/i18next/react-i18next |
 | react-router | 8.5.3 | MIT | https://github.com/remix-run/react-router |
