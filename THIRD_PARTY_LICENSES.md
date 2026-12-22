@@ -35,7 +35,7 @@ advice.
 | golang.org/x/text | v0.44.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/text |
 | golang.org/x/sync | v0.25.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/sync |
 | golang.org/x/sys | v0.50.0 | BSD-3-Clause (with PATENTS grant) | https://go.googlesource.com/sys |
-| Go standard library (including `time/tzdata`) | go1.27.4 | BSD-3-Clause (with PATENTS grant) | https://go.dev |
+| Go standard library (including `time/tzdata`) | go1.27.5 | BSD-3-Clause (with PATENTS grant) | https://go.dev |
 
 Test-only dependency (not in the binaries): gopkg.in/yaml.v3 (MIT and Apache-2.0).
 
@@ -75,7 +75,7 @@ login and registration pages link to both (docs/DECISIONS.md T-60). Direct depen
 Apart from the code Tailwind CSS, Vite and Rolldown inject into the output, build and test tools (the
 rest of Vite, Rolldown and Tailwind CSS with their dependencies, TypeScript, ESLint, Vitest, Testing Library, MSW,
 openapi-typescript) are not shipped; their licences are in `apps/web/node_modules` after
-`npm ci`. The `node:24-alpine` and `golang:1.27.4-alpine` images are only used to build the web app and
+`npm ci`. The `node:24-alpine` and `golang:1.27.5-alpine` images are only used to build the web app and
 the Go binaries and are not part of the published image.
 
 ## Website (`site/`, GitHub Pages)

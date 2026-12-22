@@ -19,7 +19,7 @@ workflow:
     - when: always
 
 variables:
-  GO_IMAGE: golang:1.27.4
+  GO_IMAGE: golang:1.27.5
   NODE_IMAGE: node:24
   DOCKER_IMAGE: docker:29.10.1
   DIND_IMAGE: docker:29.10.1-dind
